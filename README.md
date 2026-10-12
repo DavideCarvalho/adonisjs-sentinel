@@ -1,0 +1,200 @@
+# @maximemrf/adonisjs-sentinel
+
+Zero-config anti-abuse middleware for AdonisJS 7. Protects the two most attacked routes of any app, login and signup, before your controller runs. No API key, no external service, no network call:
+
+- **Brute force and credential stuffing:** failed logins limited per IP, per account and per device. Attackers get a `429` before any password hashing, so a wave of 10,000 attempts does not burn your CPU on bcrypt/argon2.
+- **Fake accounts:** disposable email domains rejected (~10,000 domains, bundled, no API call), signups limited per IP.
+- **Headless browsers and AI agents (opt-in):** a browser client, built on [FPScanner](https://github.com/antoinevastel/fpscanner), sends the signals of the browser; the server runs the detection rules (Puppeteer, Playwright, Selenium, CDP, inconsistent fingerprints) and spots AI agents (Claude in Chrome, Codex, Comet, browser-use...).
+
+Every rule can run in `count` mode first: it logs what it would have blocked, so you measure false positives on real traffic before enforcing.
+
+## Installation
+
+Sentinel stores its counters with [@adonisjs/limiter](https://docs.adonisjs.com/guides/security/rate-limiting) (Redis, database or memory).
+
+```sh
+node ace add @adonisjs/limiter
+node ace add @maximemrf/adonisjs-sentinel
+```
+
+This publishes `config/sentinel.ts`, registers the provider, the `sentinel:reset-limits` command and the `sentinel` named middleware.
+
+## Usage
+
+```ts
+// start/routes.ts
+router.post('/login', [AccessTokensController, 'store']).use(middleware.sentinel('login'))
+router.post('/signup', [NewAccountController, 'store']).use(middleware.sentinel('signup'))
+
+// Any other sensitive route: browser token check (when fingerprint is enabled)
+router.post('/forgot-password', [PasswordsController, 'store']).use(middleware.sentinel())
+```
+
+That's it. No change in your controllers or views. The argument is type checked: `middleware.sentinel('logn')` does not compile.
+
+### Login
+
+A point is reserved for the IP, the account (`email` field) and the device before the controller runs. Successful logins give the points back, so only failures count:
+
+| Counter                   | Default                                      |
+| ------------------------- | -------------------------------------------- |
+| Failed logins per IP      | 10 per 15 min, then blocked 30 min           |
+| Failed logins per account | 5 per 15 min, then blocked 30 min            |
+| Failed logins per device  | 10 per 15 min (with the browser client only) |
+
+IPv6 addresses are counted per `/64`: a single host usually gets a whole `/64` and could change address at every attempt otherwise.
+
+A login is successful when the response status is below 400 and no error was flashed to the session. This covers APIs (wrong password = 400/401) and session forms (wrong password = redirect back with a flashed `E_INVALID_CREDENTIALS`). If your controller catches the error itself and redirects without flashing it, tell Sentinel how to recognize a success:
+
+```ts
+login: {
+  // auth.use('web').login(user) sets the user of the guard
+  isSuccessful: (ctx) => Boolean(ctx.auth.use('web').user),
+}
+```
+
+### Signup
+
+Disposable emails get a `422`, and an IP can create 3 accounts per hour. You can also use the VineJS rule in your validators:
+
+```ts
+email: vine.string().email().notDisposable()
+```
+
+Subdomains of listed domains are caught (`x.mailinator.com`). Add domains of your own with `sentinel.disposableEmails.add('example.com')` (`import sentinel from '@maximemrf/adonisjs-sentinel/services/main'`).
+
+## Configuration
+
+Every option is optional. The defaults:
+
+```ts
+import { defineConfig } from '@maximemrf/adonisjs-sentinel'
+
+export default defineConfig({
+  mode: 'block', // or 'count'
+  limiterStore: undefined, // a store of config/limiter.ts, the default one if unset
+  login: {
+    accountField: 'email',
+    maxAttemptsPerIp: 10,
+    maxAttemptsPerAccount: 5,
+    maxAttemptsPerDevice: 10,
+    windowDuration: '15 mins',
+    blockDuration: '30 mins',
+  },
+  signup: {
+    emailField: 'email',
+    blockDisposableEmails: true,
+    refreshDisposableDomains: false, // also download the latest list at boot
+    maxSignupsPerIp: 3,
+    windowDuration: '1 hour',
+    blockDuration: '24 hours',
+  },
+  fingerprint: {
+    enabled: false,
+    encryptionKey: '',
+    headerName: 'x-fp-token',
+    maxAgeMs: 60_000,
+  },
+})
+```
+
+### Behind a proxy or a load balancer
+
+Every limit is keyed on `request.ip()`. Behind nginx, Cloudflare or a cloud load balancer, configure [`trustProxy`](https://docs.adonisjs.com/guides/basics/request#trusting-proxy-servers) in `config/app.ts`, or every visitor shares the IP of the proxy and gets blocked together.
+
+## Count mode
+
+```ts
+mode: 'count', // global
+signup: { mode: 'block' }, // per rule
+```
+
+In `count` mode, matches are logged (`[Sentinel] COUNT login E_TOO_MANY_ATTEMPTS (would have blocked)`) and the request goes on. Counters are kept per mode: switching from `count` to `block` starts from zero instead of blocking every IP that was only observed.
+
+## Risk signals in your code
+
+What Sentinel found is available on the context, in both modes:
+
+```ts
+ctx.sentinel?.matches // [{ rule, code, message, mode, details }]
+ctx.sentinel?.fingerprint // { fsid, time, nonce, signals, agents, detections: { hasCDP: { detected, severity }... } }
+
+if (ctx.sentinel?.matches.some((match) => match.mode === 'count')) {
+  // observed but let through: ask for email verification, add a captcha...
+}
+```
+
+## Errors
+
+Errors answer like the ones of `@adonisjs/auth`: JSON for API requests, a flashed `error` and a redirect back for HTML forms.
+
+| Error                 | Status | When                                                                      |
+| --------------------- | ------ | ------------------------------------------------------------------------- |
+| `E_TOO_MANY_ATTEMPTS` | 429    | Login or signup limit reached, with a `Retry-After` header                |
+| `E_DISPOSABLE_EMAIL`  | 422    | Signup with a disposable email                                            |
+| `E_BOT_DETECTED`      | 403    | Missing, invalid, expired or replayed browser token, or automated browser |
+
+```json
+{
+  "errors": [
+    {
+      "code": "E_TOO_MANY_ATTEMPTS",
+      "message": "Too many login attempts for this account",
+      "retryAfter": 1800
+    }
+  ]
+}
+```
+
+The messages can be translated with `@adonisjs/i18n` (`errors.E_TOO_MANY_ATTEMPTS`...).
+
+## Unblocking someone
+
+```sh
+node ace sentinel:reset-limits --ip 203.0.113.7
+node ace sentinel:reset-limits --account jane@example.com
+```
+
+Only the counters of Sentinel are deleted, never the other limits of your store.
+
+## Browser client (opt-in)
+
+Enable the fingerprint, with a key of your own (the key of the examples is refused in production):
+
+```ts
+fingerprint: {
+  enabled: true,
+  encryptionKey: env.get('SENTINEL_FINGERPRINT_KEY'), // openssl rand -hex 32
+}
+```
+
+Then send the token from your frontend:
+
+```ts
+import { createSentinel } from '@maximemrf/adonisjs-sentinel/client'
+
+const sentinel = createSentinel({ key: import.meta.env.VITE_SENTINEL_FINGERPRINT_KEY })
+
+await sentinel.fetch('/login', { method: 'POST', body }) // drop-in fetch
+sentinel.installAxios(axios) // or axios
+const headers = await sentinel.headers() // or by hand
+```
+
+Once enabled, every request to a protected route without a valid token gets a `403`. Each token is accepted once (its nonce is kept in the limiter store) and expires after 60 seconds: the client builds a new one for every request.
+
+The client collects the signals of [FPScanner](https://github.com/antoinevastel/fpscanner) once per page (a Worker, an iframe, WebGL, codecs... up to a few seconds, started by `createSentinel`), and only sends raw signals: the server runs the 21 rules of FPScanner and computes the `fsid`. On top of them, Sentinel compares the user agent of the token with the `User-Agent` header (a token generated in a browser and sent by a script is caught), flags payloads with most signals blanked, and reports AI agents.
+
+Only `high` rules block (webdriver, CDP, Playwright, Selenium, context mismatches...). `low` and `medium` ones (SwiftShader, UTC timezone, AI agent...) are only reported in `ctx.sentinel.fingerprint.detections` for your own scoring; set `fingerprint.blockAiAgents: true` to also block AI agents, which may act for a real user. A visitor with DevTools open counts as CDP.
+
+The `reason` of the error tells what failed: `E_FP_TOKEN_MISSING`, `E_FP_TOKEN_INVALID`, `E_FP_TOKEN_EXPIRED`, `E_FP_TOKEN_REPLAYED` or `E_BOT_DETECTED` (the rules that matched are in `ctx.sentinel.matches[].details.detections`). The token is compressed (~2.5 KB) to fit in a header behind nginx.
+
+> The key ships to the browser: it is obfuscation, not a secret. It stops scripts that replay raw requests or tokens and naive headless browsers. Someone reading your bundle can still build tokens with clean signals, one per request: the browser check raises the cost of an attack, it does not prove a human. Keep the server side limits on.
+
+## Credits
+
+- Browser signals and detection rules forked from [FPScanner](https://github.com/antoinevastel/fpscanner) by Antoine Vastel (MIT), see `src/fpscanner/README.md` for the changes.
+- Disposable domains by [disposable-email-domains](https://github.com/disposable-email-domains/disposable-email-domains) (CC0). Update the bundled copy with `npm run update:disposable-domains`.
+
+## License
+
+MIT

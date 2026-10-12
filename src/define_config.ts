@@ -1,0 +1,65 @@
+import type { SentinelConfig, SentinelConfigInput } from './types.js'
+
+/**
+ * Key of the sandbox and of the examples. It is public, so it is refused
+ * in production.
+ */
+export const DEFAULT_FINGERPRINT_KEY = '__DEFAULT_FPSCANNER_KEY__'
+
+const DEFAULTS: SentinelConfig = {
+  mode: 'block',
+  login: {
+    accountField: 'email',
+    maxAttemptsPerIp: 10,
+    maxAttemptsPerAccount: 5,
+    maxAttemptsPerDevice: 10,
+    windowDuration: '15 mins',
+    blockDuration: '30 mins',
+  },
+  signup: {
+    emailField: 'email',
+    blockDisposableEmails: true,
+    refreshDisposableDomains: false,
+    maxSignupsPerIp: 3,
+    windowDuration: '1 hour',
+    blockDuration: '24 hours',
+  },
+  fingerprint: {
+    enabled: false,
+    encryptionKey: '',
+    headerName: 'x-fp-token',
+    maxAgeMs: 60_000,
+    blockAiAgents: false,
+  },
+}
+
+/**
+ * Fills the missing options with their defaults and validates the result.
+ */
+export function defineConfig(config: SentinelConfigInput = {}): SentinelConfig {
+  const resolved: SentinelConfig = {
+    mode: config.mode ?? DEFAULTS.mode,
+    limiterStore: config.limiterStore,
+    login: { ...DEFAULTS.login, ...config.login },
+    signup: { ...DEFAULTS.signup, ...config.signup },
+    fingerprint: { ...DEFAULTS.fingerprint, ...config.fingerprint },
+  }
+
+  if (resolved.fingerprint.enabled && !resolved.fingerprint.encryptionKey) {
+    throw new Error('[Sentinel] fingerprint.encryptionKey is required when fingerprint is enabled')
+  }
+
+  return resolved
+}
+
+/**
+ * The sandbox key is public: anyone could forge fingerprint tokens with it.
+ * Called by the provider in production.
+ */
+export function assertProductionReady(config: SentinelConfig) {
+  if (config.fingerprint.enabled && config.fingerprint.encryptionKey === DEFAULT_FINGERPRINT_KEY) {
+    throw new Error(
+      '[Sentinel] fingerprint.encryptionKey is the public sandbox key. Set your own key (SENTINEL_FINGERPRINT_KEY) in production'
+    )
+  }
+}

@@ -1,0 +1,47 @@
+{{{
+  exports({ to: app.configPath('sentinel.ts') })
+}}}
+import env from '#start/env'
+import { defineConfig } from '@maximemrf/adonisjs-sentinel'
+
+/**
+ * Every option is optional: the values below are the defaults.
+ * Docs: https://github.com/MaximeMRF/adonisjs-sentinel
+ */
+const sentinelConfig = defineConfig({
+  /**
+   * 'block' rejects, 'count' only logs what would have been blocked. Start
+   * with 'count' to measure false positives on real traffic.
+   */
+  mode: env.get('SENTINEL_MODE', 'block'),
+
+  /**
+   * Failed logins, counted before the password is hashed.
+   */
+  login: {
+    maxAttemptsPerIp: 10,
+    maxAttemptsPerAccount: 5,
+    windowDuration: '15 mins',
+    blockDuration: '30 mins',
+  },
+
+  signup: {
+    blockDisposableEmails: true,
+    maxSignupsPerIp: 3,
+    windowDuration: '1 hour',
+  },
+
+  /**
+   * Bot detection with the browser client (@maximemrf/adonisjs-sentinel/client).
+   * Every request without its token is rejected once enabled.
+   */
+  fingerprint: {
+    enabled: false,
+    encryptionKey: env.get('SENTINEL_FINGERPRINT_KEY', ''),
+    // Also block pages driven by an AI agent (only reported by default)
+    blockAiAgents: false,
+  },
+
+})
+
+export default sentinelConfig

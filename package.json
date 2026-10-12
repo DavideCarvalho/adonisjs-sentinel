@@ -1,0 +1,123 @@
+{
+  "name": "@maximemrf/adonisjs-sentinel",
+  "description": "Zero-config anti-abuse middleware for AdonisJS: login and signup rate limiting, disposable emails and bot detection",
+  "version": "0.0.0",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "type": "module",
+  "main": "./build/index.js",
+  "types": "./build/index.d.ts",
+  "files": [
+    "build/src",
+    "build/stubs",
+    "build/data",
+    "build/client",
+    "build/commands",
+    "build/providers",
+    "build/services",
+    "build/index.d.ts",
+    "build/index.js",
+    "build/configure.d.ts",
+    "build/configure.js"
+  ],
+  "exports": {
+    ".": "./build/index.js",
+    "./types": "./build/src/types.js",
+    "./sentinel_provider": "./build/providers/sentinel_provider.js",
+    "./services/main": "./build/services/main.js",
+    "./sentinel_middleware": "./build/src/middleware/sentinel_middleware.js",
+    "./commands": "./build/commands/main.js",
+    "./client": "./build/client/index.js"
+  },
+  "scripts": {
+    "clean": "del-cli build",
+    "copy:templates": "copyfiles \"stubs/**/*.stub\" \"data/*.txt\" \"src/fpscanner/LICENSE\" \"src/fpscanner/README.md\" build",
+    "index:commands": "adonis-kit index build/commands",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "quick:test": "node --import=@poppinss/ts-exec --enable-source-maps bin/test.ts --force-exit",
+    "pretest": "npm run lint",
+    "test": "c8 npm run quick:test",
+    "prebuild": "npm run lint && npm run clean",
+    "build": "tsc",
+    "postbuild": "npm run copy:templates && npm run index:commands",
+    "update:disposable-domains": "curl -fsSL https://raw.githubusercontent.com/disposable-email-domains/disposable-email-domains/main/disposable_email_blocklist.conf -o data/disposable_email_domains.txt",
+    "release": "np",
+    "version": "npm run build",
+    "prepublishOnly": "npm run build"
+  },
+  "peerDependencies": {
+    "@adonisjs/core": "^7.0.1",
+    "@adonisjs/limiter": "^3.0.1",
+    "@vinejs/vine": "^4.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@vinejs/vine": {
+      "optional": true
+    }
+  },
+  "author": "MaximeMRF",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MaximeMRF/adonisjs-sentinel.git"
+  },
+  "bugs": {
+    "url": "https://github.com/MaximeMRF/adonisjs-sentinel/issues"
+  },
+  "keywords": [
+    "adonisjs",
+    "adonis",
+    "security",
+    "rate limiting",
+    "brute force",
+    "credential stuffing",
+    "disposable email",
+    "bot detection"
+  ],
+  "prettier": "@adonisjs/prettier-config",
+  "publishConfig": {
+    "access": "public",
+    "tag": "latest"
+  },
+  "np": {
+    "message": "chore(release): %s",
+    "branch": "main",
+    "anyBranch": false
+  },
+  "c8": {
+    "reporter": [
+      "text",
+      "html"
+    ],
+    "exclude": [
+      "tests/**",
+      "client/**"
+    ]
+  },
+  "devDependencies": {
+    "@adonisjs/assembler": "^8.5.2",
+    "@adonisjs/core": "^7.6.0",
+    "@adonisjs/eslint-config": "^3.1.0",
+    "@adonisjs/limiter": "^3.0.1",
+    "@adonisjs/prettier-config": "^1.5.0",
+    "@adonisjs/session": "^8.1.0",
+    "@adonisjs/tsconfig": "^2.0.0",
+    "@japa/assert": "^4.2.0",
+    "@japa/file-system": "^3.0.0",
+    "@japa/runner": "^5.4.0",
+    "@poppinss/ts-exec": "^1.5.0",
+    "@types/node": "^24.19.2",
+    "@vinejs/vine": "^4.4.0",
+    "c8": "^12.0.0",
+    "copyfiles": "^2.4.1",
+    "del-cli": "^8.0.1",
+    "eslint": "^10.12.0",
+    "np": "^12.1.1",
+    "prettier": "^3.9.10",
+    "reflect-metadata": "^0.2.2",
+    "typescript": "~6.0.3"
+  }
+}
