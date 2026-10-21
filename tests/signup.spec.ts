@@ -1,11 +1,28 @@
 import { test } from '@japa/runner'
 import { E_DISPOSABLE_EMAIL, E_TOO_MANY_ATTEMPTS } from '../src/errors.js'
 import type { Sentinel } from '../src/sentinel.js'
-import { createContext, createSentinel, run, protect } from './helpers.js'
+import {
+  KEY,
+  createContext,
+  createSentinel,
+  fakeSession,
+  fingerprintToken,
+  run,
+  protect,
+} from './helpers.js'
 
-function signup(sentinel: Sentinel, email: unknown, ip?: string) {
-  const ctx = createContext({ ip, body: { email } })
-  return { ctx, run: () => run(protect(sentinel, 'signup'), ctx) }
+function signup(
+  sentinel: Sentinel,
+  email: unknown,
+  ip?: string,
+  options: { status?: number; headers?: Record<string, string> } = {}
+) {
+  const ctx = createContext({ ip, body: { email }, headers: options.headers })
+  return {
+    ctx,
+    run: () =>
+      run(protect(sentinel, 'signup'), ctx, (c) => c.response.status(options.status ?? 200)),
+  }
 }
 
 test.group('Signup', () => {
@@ -57,5 +74,83 @@ test.group('Signup', () => {
 
     const error = await run(protect(sentinel, 'signup'), ctx).catch((e) => e)
     assert.instanceOf(error, E_DISPOSABLE_EMAIL)
+  })
+
+  test('failed signups give their points back', async ({ assert }) => {
+    const sentinel = createSentinel({ signup: { maxSignupsPerIp: 2 } })
+    for (let i = 0; i < 5; i++) {
+      assert.isTrue(await signup(sentinel, `user${i}@gmail.com`, undefined, { status: 422 }).run())
+    }
+
+    assert.isTrue(await signup(sentinel, 'jane@gmail.com').run())
+    assert.isTrue(await signup(sentinel, 'john@gmail.com').run())
+    const error = await signup(sentinel, 'jim@gmail.com')
+      .run()
+      .catch((e) => e)
+    assert.instanceOf(error, E_TOO_MANY_ATTEMPTS)
+  })
+
+  test('session forms: a redirect back with flashed errors is a failure', async ({ assert }) => {
+    const sentinel = createSentinel({ signup: { maxSignupsPerIp: 1 } })
+    for (let i = 0; i < 3; i++) {
+      const { ctx, run: next } = signup(sentinel, `user${i}@gmail.com`, undefined, { status: 302 })
+      fakeSession(ctx, { errorsBag: { email: 'The email has already been taken' } })
+      assert.isTrue(await next())
+    }
+  })
+
+  test('signup.isSuccessful overrides the default check', async ({ assert }) => {
+    const sentinel = createSentinel({
+      signup: { maxSignupsPerIp: 1, isSuccessful: (ctx) => ctx.response.getStatus() === 201 },
+    })
+    assert.isTrue(await signup(sentinel, 'a@gmail.com', undefined, { status: 200 }).run())
+    assert.isTrue(await signup(sentinel, 'b@gmail.com', undefined, { status: 201 }).run())
+
+    const error = await signup(sentinel, 'c@gmail.com')
+      .run()
+      .catch((e) => e)
+    assert.instanceOf(error, E_TOO_MANY_ATTEMPTS)
+  })
+
+  test('blocks an IP for 1 hour by default', async ({ assert }) => {
+    const sentinel = createSentinel({ signup: { maxSignupsPerIp: 1 } })
+    await signup(sentinel, 'a@gmail.com').run()
+
+    const error = await signup(sentinel, 'b@gmail.com')
+      .run()
+      .catch((e) => e)
+    assert.isAbove(error.retryAfter, 0)
+    assert.isAtMost(error.retryAfter, 3600)
+  })
+
+  test('maxSignupsPerIp: false turns the IP counter off', async ({ assert }) => {
+    const sentinel = createSentinel({ signup: { maxSignupsPerIp: false } })
+    for (let i = 0; i < 10; i++) {
+      assert.isTrue(await signup(sentinel, `user${i}@gmail.com`).run())
+    }
+  })
+
+  test('limits signups per device when fingerprint is enabled', async ({ assert }) => {
+    const sentinel = createSentinel({
+      signup: { maxSignupsPerDevice: 2 },
+      fingerprint: { enabled: true, encryptionKey: KEY },
+    })
+    // Same browser behind rotating IPs: same fsid
+    const headers = async () => ({ 'x-fp-token': await fingerprintToken() })
+    for (let i = 0; i < 2; i++) {
+      assert.isTrue(
+        await signup(sentinel, `u${i}@gmail.com`, `192.0.2.${i}`, {
+          headers: await headers(),
+        }).run()
+      )
+    }
+
+    const error = await signup(sentinel, 'u9@gmail.com', '192.0.2.50', {
+      headers: await headers(),
+    })
+      .run()
+      .catch((e) => e)
+    assert.instanceOf(error, E_TOO_MANY_ATTEMPTS)
+    assert.equal(error.message, 'Too many signups from this device')
   })
 })

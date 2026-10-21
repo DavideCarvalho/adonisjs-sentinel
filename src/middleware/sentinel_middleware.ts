@@ -22,10 +22,6 @@ const ROUTES: SentinelRoute[] = ['login', 'signup']
 export default class SentinelMiddleware {
   constructor(protected sentinel: Sentinel) {}
 
-  /**
-   * `route` is type checked by AdonisJS from this signature:
-   * `middleware.sentinel('logn')` does not compile.
-   */
   async handle(ctx: HttpContext, next: NextFn, route?: SentinelRoute) {
     if (route !== undefined && !ROUTES.includes(route)) {
       throw new RuntimeException(

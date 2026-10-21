@@ -16,19 +16,27 @@ const sentinelConfig = defineConfig({
   mode: env.get('SENTINEL_MODE', 'block'),
 
   /**
-   * Failed logins, counted before the password is hashed.
+   * Failed logins, counted before the password is hashed. false turns a
+   * counter off, rateLimit: false keeps only the device counter.
    */
   login: {
     maxAttemptsPerIp: 10,
-    maxAttemptsPerAccount: 5,
+    // Per account and IP: a third party cannot lock the owner out
+    maxAttemptsPerAccountAndIp: 5,
+    // Per account from every IP, against attacks spread over many IPs
+    maxAttemptsPerAccount: 50,
     windowDuration: '15 mins',
     blockDuration: '30 mins',
   },
 
+  /**
+   * Only successful signups count.
+   */
   signup: {
     blockDisposableEmails: true,
     maxSignupsPerIp: 3,
     windowDuration: '1 hour',
+    blockDuration: '1 hour',
   },
 
   /**
@@ -42,6 +50,15 @@ const sentinelConfig = defineConfig({
     blockAiAgents: false,
   },
 
+  /**
+   * Points an attempt costs when a rule in 'count' mode matched it (a normal
+   * attempt costs 1): suspicious clients run out of attempts sooner.
+   */
+  weights: {
+    failedBrowserCheck: 3,
+    automatedBrowser: 5,
+    disposableEmail: 3,
+  },
 })
 
 export default sentinelConfig

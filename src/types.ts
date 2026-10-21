@@ -34,12 +34,25 @@ export interface SentinelConfig {
     mode?: SentinelMode
     /** Request field holding the account identifier. @default 'email' */
     accountField: string
-    /** Failed logins per IP address. @default 10 */
-    maxAttemptsPerIp: number
-    /** Failed logins per account (email). @default 5 */
-    maxAttemptsPerAccount: number
+    /**
+     * Turns the IP and account counters off, to keep your own rate limiting
+     * and only use the device counter of the browser check. @default true
+     */
+    rateLimit: boolean
+    /** Failed logins per IP address. `false` turns the counter off. @default 10 */
+    maxAttemptsPerIp: number | false
+    /**
+     * Failed logins per account from one IP address. Scoped to the IP, so a
+     * third party cannot lock the owner out. @default 5
+     */
+    maxAttemptsPerAccountAndIp: number | false
+    /**
+     * Failed logins per account from every IP address, against attacks spread
+     * over many IPs. Kept high: reaching it locks the owner out too. @default 50
+     */
+    maxAttemptsPerAccount: number | false
     /** Failed logins per browser fingerprint, when fingerprint is enabled. @default 10 */
-    maxAttemptsPerDevice: number
+    maxAttemptsPerDevice: number | false
     /** @default '15 mins' */
     windowDuration: string | number
     /** @default '30 mins' */
@@ -57,19 +70,35 @@ export interface SentinelConfig {
     mode?: SentinelMode
     /** Request field holding the email. @default 'email' */
     emailField: string
-    /** @default true */
+    /**
+     * Rejects disposable emails with a 422. When false, they go through but
+     * cost `weights.disposableEmail` signups. @default true
+     */
     blockDisposableEmails: boolean
     /**
      * Also download the latest list at boot, on top of the bundled one.
      * A failed download keeps the bundled list. @default false
      */
     refreshDisposableDomains: boolean
-    /** Signups per IP address. @default 3 */
-    maxSignupsPerIp: number
+    /** Successful signups per IP address. `false` turns the counter off. @default 3 */
+    maxSignupsPerIp: number | false
     /** @default '1 hour' */
     windowDuration: string | number
+    /**
+     * Successful signups per browser fingerprint, when fingerprint is enabled:
+     * one browser creating many accounts. @default 3
+     */
+    maxSignupsPerDevice: number | false
     /** @default '24 hours' */
+    deviceWindowDuration: string | number
+    /** @default '1 hour' */
     blockDuration: string | number
+    /**
+     * Tells a successful signup from a failed one, once the controller ran.
+     * Failed signups (validation errors...) give their points back.
+     * @default status below 400 and no `error` / `errorsBag` flashed to the session
+     */
+    isSuccessful?: (ctx: HttpContext) => boolean | Promise<boolean>
   }
   fingerprint: {
     /** Overrides the global mode. */
@@ -93,6 +122,21 @@ export interface SentinelConfig {
      */
     blockAiAgents: boolean
   }
+  /**
+   * Points an attempt costs on the login and signup counters, when a rule
+   * in `count` mode matched the request. A normal attempt costs 1, so a
+   * suspicious client runs out of attempts sooner instead of only being
+   * logged. The highest matching weight applies, capped at the limit of
+   * the counter: the client always keeps one attempt.
+   */
+  weights: {
+    /** Browser token missing, invalid, expired or replayed. @default 3 */
+    failedBrowserCheck: number
+    /** Automated browser detected by the browser check. @default 5 */
+    automatedBrowser: number
+    /** Disposable email on signup, when not rejected. @default 3 */
+    disposableEmail: number
+  }
 }
 
 /**
@@ -110,6 +154,11 @@ export type SentinelConfigInput = {
 export interface SentinelMatch {
   rule: SentinelRule
   code: string
+  /**
+   * Why the browser check failed: E_FP_TOKEN_MISSING, E_FP_TOKEN_INVALID,
+   * E_FP_TOKEN_EXPIRED, E_FP_TOKEN_REPLAYED or E_BOT_DETECTED.
+   */
+  reason?: string
   message: string
   /** `count` means the request was let through. */
   mode: SentinelMode

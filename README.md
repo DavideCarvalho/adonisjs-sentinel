@@ -2,9 +2,11 @@
 
 Zero-config anti-abuse middleware for AdonisJS 7. Protects the two most attacked routes of any app, login and signup, before your controller runs. No API key, no external service, no network call:
 
-- **Brute force and credential stuffing:** failed logins limited per IP, per account and per device. Attackers get a `429` before any password hashing, so a wave of 10,000 attempts does not burn your CPU on bcrypt/argon2.
-- **Fake accounts:** disposable email domains rejected (~10,000 domains, bundled, no API call), signups limited per IP.
-- **Headless browsers and AI agents (opt-in):** a browser client, built on [FPScanner](https://github.com/antoinevastel/fpscanner), sends the signals of the browser; the server runs the detection rules (Puppeteer, Playwright, Selenium, CDP, inconsistent fingerprints) and spots AI agents (Claude in Chrome, Codex, Comet, browser-use...).
+- **Brute force:** failed logins limited per IP, per account and IP, and per account overall. Attackers get a `429` before any password hashing, so a wave of 10,000 attempts does not burn your CPU on bcrypt/argon2.
+- **Fake accounts:** disposable email domains rejected (~10,000 domains, bundled, no API call), successful signups limited per IP.
+- **Headless browsers and AI agents (opt-in):** a browser client, built on [FPScanner](https://github.com/antoinevastel/fpscanner), sends the signals of the browser; the server runs the detection rules (Puppeteer, Playwright, Selenium, CDP, inconsistent fingerprints) and spots AI agents (Claude in Chrome, Codex, Comet, browser-use...). It adds a counter per device, which follows a bot across IPs and accounts.
+
+**What to expect.** Without the browser client, Sentinel is rate limiting done right: atomic (parallel bursts cannot slip through), IPv6 counted per `/64`, no account lockout by a third party, nothing to write in your controllers. You could build it with [`@adonisjs/limiter`](https://docs.adonisjs.com/guides/security/rate-limiting) yourself. Credential stuffing over residential proxies (one attempt per account, one IP per attempt) gets through any per-IP or per-account limit: telling bots apart takes the browser client. Its signals also weigh on the counters ([weighted rate limiting](#weights)): a suspicious client runs out of attempts sooner than a human.
 
 Every rule can run in `count` mode first: it logs what it would have blocked, so you measure false positives on real traffic before enforcing.
 
@@ -34,13 +36,18 @@ That's it. No change in your controllers or views. The argument is type checked:
 
 ### Login
 
-A point is reserved for the IP, the account (`email` field) and the device before the controller runs. Successful logins give the points back, so only failures count:
+Points are reserved on every counter before the controller runs. Successful logins give them back, so only failures count:
 
-| Counter                   | Default                                      |
-| ------------------------- | -------------------------------------------- |
-| Failed logins per IP      | 10 per 15 min, then blocked 30 min           |
-| Failed logins per account | 5 per 15 min, then blocked 30 min            |
-| Failed logins per device  | 10 per 15 min (with the browser client only) |
+| Counter                             | Option                       | Default                                      |
+| ----------------------------------- | ---------------------------- | -------------------------------------------- |
+| Failed logins per IP                | `maxAttemptsPerIp`           | 10 per 15 min, then blocked 30 min           |
+| Failed logins per account, per IP   | `maxAttemptsPerAccountAndIp` | 5 per 15 min, then blocked 30 min            |
+| Failed logins per account, every IP | `maxAttemptsPerAccount`      | 50 per 15 min, then blocked 30 min           |
+| Failed logins per device            | `maxAttemptsPerDevice`       | 10 per 15 min (with the browser client only) |
+
+The account counter is scoped to the IP: someone typing wrong passwords for `jane@example.com` blocks themselves, not Jane. The overall account counter is the safety net against attacks spread over many IPs. It is high on purpose, as reaching it blocks the owner too, and a login of the owner does not reset it.
+
+`false` turns a counter off. Already rate limiting your login yourself? `login: { rateLimit: false }` keeps only the device counter of the browser client.
 
 IPv6 addresses are counted per `/64`: a single host usually gets a whole `/64` and could change address at every attempt otherwise.
 
@@ -55,7 +62,9 @@ login: {
 
 ### Signup
 
-Disposable emails get a `422`, and an IP can create 3 accounts per hour. You can also use the VineJS rule in your validators:
+Disposable emails get a `422`, and an IP can create 3 accounts per hour (then blocked 1 hour). Only successful signups count: a validation error gives the point back, like a failed login does (same success check, `signup.isSuccessful` to override it). With the browser client, a device can create 3 accounts per 24 hours (`maxSignupsPerDevice`, `deviceWindowDuration`).
+
+`blockDisposableEmails: false` lets disposable emails through, but each one costs 3 signups (`weights.disposableEmail`). You can also use the VineJS rule in your validators:
 
 ```ts
 email: vine.string().email().notDisposable()
@@ -75,8 +84,10 @@ export default defineConfig({
   limiterStore: undefined, // a store of config/limiter.ts, the default one if unset
   login: {
     accountField: 'email',
-    maxAttemptsPerIp: 10,
-    maxAttemptsPerAccount: 5,
+    rateLimit: true, // false keeps only the device counter
+    maxAttemptsPerIp: 10, // false turns a counter off
+    maxAttemptsPerAccountAndIp: 5,
+    maxAttemptsPerAccount: 50,
     maxAttemptsPerDevice: 10,
     windowDuration: '15 mins',
     blockDuration: '30 mins',
@@ -87,13 +98,21 @@ export default defineConfig({
     refreshDisposableDomains: false, // also download the latest list at boot
     maxSignupsPerIp: 3,
     windowDuration: '1 hour',
-    blockDuration: '24 hours',
+    maxSignupsPerDevice: 3,
+    deviceWindowDuration: '24 hours',
+    blockDuration: '1 hour',
   },
   fingerprint: {
     enabled: false,
     encryptionKey: '',
     headerName: 'x-fp-token',
     maxAgeMs: 60_000,
+    blockAiAgents: false,
+  },
+  weights: {
+    failedBrowserCheck: 3,
+    automatedBrowser: 5,
+    disposableEmail: 3,
   },
 })
 ```
@@ -111,12 +130,30 @@ signup: { mode: 'block' }, // per rule
 
 In `count` mode, matches are logged (`[Sentinel] COUNT login E_TOO_MANY_ATTEMPTS (would have blocked)`) and the request goes on. Counters are kept per mode: switching from `count` to `block` starts from zero instead of blocking every IP that was only observed.
 
+## Weights
+
+A request let through in `count` mode is not free: it costs more points on the login and signup counters. A human keeps their 5 login attempts, a bot gets one or two.
+
+| Weight               | Default | When                                                          |
+| -------------------- | ------- | ------------------------------------------------------------- |
+| (normal attempt)     | 1       |                                                               |
+| `failedBrowserCheck` | 3       | Browser token missing, invalid, expired or replayed           |
+| `automatedBrowser`   | 5       | Automated browser detected                                    |
+| `disposableEmail`    | 3       | Disposable email let through (`blockDisposableEmails: false`) |
+
+```ts
+fingerprint: { enabled: true, encryptionKey: env.get('SENTINEL_FINGERPRINT_KEY'), mode: 'count' },
+weights: { automatedBrowser: 10 },
+```
+
+The highest matching weight applies, capped at the limit of each counter, so a client always keeps one attempt. A successful login gives back exactly what it took. Weights rely on the weighted consumption of `@adonisjs/limiter` ([adonisjs/limiter#16](https://github.com/adonisjs/limiter/pull/16)).
+
 ## Risk signals in your code
 
 What Sentinel found is available on the context, in both modes:
 
 ```ts
-ctx.sentinel?.matches // [{ rule, code, message, mode, details }]
+ctx.sentinel?.matches // [{ rule, code, reason, message, mode, details }]
 ctx.sentinel?.fingerprint // { fsid, time, nonce, signals, agents, detections: { hasCDP: { detected, severity }... } }
 
 if (ctx.sentinel?.matches.some((match) => match.mode === 'count')) {
@@ -153,6 +190,7 @@ The messages can be translated with `@adonisjs/i18n` (`errors.E_TOO_MANY_ATTEMPT
 ```sh
 node ace sentinel:reset-limits --ip 203.0.113.7
 node ace sentinel:reset-limits --account jane@example.com
+node ace sentinel:reset-limits --account jane@example.com --ip 203.0.113.7 # also the counter of that IP
 ```
 
 Only the counters of Sentinel are deleted, never the other limits of your store.

@@ -21,7 +21,9 @@ export default class SentinelResetLimits extends BaseCommand {
   @flags.string({ description: 'IP address to unblock (login and signup), IPv6 per /64' })
   declare ip?: string
 
-  @flags.string({ description: 'Account to unblock (login)' })
+  @flags.string({
+    description: 'Account to unblock (login). With --ip, also its counter for that IP',
+  })
   declare account?: string
 
   async run() {
@@ -32,24 +34,33 @@ export default class SentinelResetLimits extends BaseCommand {
     }
 
     const sentinel = await this.app.container.make('sentinel')
-    const counters: [LimiterConsumptionOptions, string][] = []
+    const counters: [LimiterConsumptionOptions | undefined, string][] = []
     const ip = this.ip ? sentinel.ipIdentity(this.ip) : undefined
+    const account = this.account?.trim().toLowerCase()
     for (const mode of MODES) {
       if (ip) {
         counters.push([sentinel.loginLimits('ip'), sentinel.limiterKey('login', mode, 'ip', ip)])
-        counters.push([sentinel.signupLimits(), sentinel.limiterKey('signup', mode, 'ip', ip)])
+        counters.push([sentinel.signupLimits('ip'), sentinel.limiterKey('signup', mode, 'ip', ip)])
       }
-      if (this.account) {
-        const account = this.account.trim().toLowerCase()
+      if (account) {
         counters.push([
           sentinel.loginLimits('account'),
           sentinel.limiterKey('login', mode, 'account', account),
         ])
       }
+      if (ip && account) {
+        counters.push([
+          sentinel.loginLimits('accountAndIp'),
+          sentinel.limiterKey('login', mode, 'account-ip', account, ip),
+        ])
+      }
     }
 
     for (const [options, key] of counters) {
-      await sentinel.limiter(options).delete(key)
+      // Turned off counters have no key to delete
+      if (options) {
+        await sentinel.limiter(options).delete(key)
+      }
     }
 
     this.logger.success(

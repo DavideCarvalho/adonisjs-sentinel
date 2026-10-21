@@ -58,7 +58,18 @@ export interface LimiterManagerLike {
   use(store: string, options: LimiterConsumptionOptions): Limiter
 }
 
-export type LoginCounter = 'ip' | 'account' | 'device'
+export type LoginCounter = 'ip' | 'accountAndIp' | 'account' | 'device'
+export type SignupCounter = 'ip' | 'device'
+
+/**
+ * A rate limit counter of a protected route.
+ */
+export interface Counter {
+  options: LimiterConsumptionOptions
+  key: string
+  message: string
+  details: Record<string, unknown>
+}
 
 /**
  * Tolerated clock skew between the browser and the server.
@@ -120,26 +131,70 @@ export class Sentinel {
   }
 
   /**
-   * Options of a login counter. Always use the same options for a key: the
-   * memory store keeps one bucket per options.
+   * Options of a login counter, undefined when it is turned off. Always use
+   * the same options for a key: the memory store keeps one bucket per
+   * options.
    */
-  loginLimits(counter: LoginCounter): LimiterConsumptionOptions {
+  loginLimits(counter: LoginCounter): LimiterConsumptionOptions | undefined {
     const config = this.config.login
+    if (!config.rateLimit && counter !== 'device') {
+      return undefined
+    }
     const requests = {
       ip: config.maxAttemptsPerIp,
+      accountAndIp: config.maxAttemptsPerAccountAndIp,
       account: config.maxAttemptsPerAccount,
       device: config.maxAttemptsPerDevice,
     }[counter]
+    if (requests === false) {
+      return undefined
+    }
     return { requests, duration: config.windowDuration, blockDuration: config.blockDuration }
   }
 
-  signupLimits(): LimiterConsumptionOptions {
+  /**
+   * Options of a signup counter, undefined when it is turned off.
+   */
+  signupLimits(counter: SignupCounter): LimiterConsumptionOptions | undefined {
     const config = this.config.signup
+    const requests = counter === 'ip' ? config.maxSignupsPerIp : config.maxSignupsPerDevice
+    if (requests === false) {
+      return undefined
+    }
     return {
-      requests: config.maxSignupsPerIp,
-      duration: config.windowDuration,
+      requests,
+      duration: counter === 'ip' ? config.windowDuration : config.deviceWindowDuration,
       blockDuration: config.blockDuration,
     }
+  }
+
+  /**
+   * Points the request costs on the login and signup counters: the highest
+   * weight of the rules that matched in `count` mode, 1 otherwise.
+   */
+  weight(ctx: HttpContext): number {
+    const weights = this.config.weights
+    let weight = 1
+    for (const match of this.state(ctx).matches) {
+      if (match.mode !== 'count') {
+        continue
+      }
+      if (match.rule === 'fingerprint') {
+        const automated = match.reason === 'E_BOT_DETECTED'
+        weight = Math.max(weight, automated ? weights.automatedBrowser : weights.failedBrowserCheck)
+      } else if (match.code === 'E_DISPOSABLE_EMAIL') {
+        weight = Math.max(weight, weights.disposableEmail)
+      }
+    }
+    return weight
+  }
+
+  /**
+   * Points taken from a counter: the weight, capped at its limit so a
+   * suspicious client keeps one attempt.
+   */
+  amount(counter: Counter, weight: number): number {
+    return Math.min(weight, counter.options.requests)
   }
 
   /**
@@ -173,6 +228,7 @@ export class Sentinel {
     const match: SentinelMatch = {
       rule,
       code: error.code ?? 'E_SENTINEL',
+      ...('reason' in error && typeof error.reason === 'string' ? { reason: error.reason } : {}),
       message: error.message,
       mode,
       ...(details ? { details } : {}),
@@ -190,29 +246,42 @@ export class Sentinel {
   }
 
   /**
-   * Consumes a point. When the limit is reached, enforces the rule with a
-   * 429 error.
+   * Consumes `amount` points. When the limit is reached, enforces the rule
+   * with a 429 error.
    */
-  async consume(
-    ctx: HttpContext,
-    rule: 'login' | 'signup',
-    options: LimiterConsumptionOptions,
-    key: string,
-    message: string,
-    details: Record<string, unknown>
-  ) {
+  async consume(ctx: HttpContext, rule: 'login' | 'signup', counter: Counter, amount = 1) {
     try {
-      await this.limiter(options).consume(key)
+      await this.limiter(counter.options).consume(counter.key, amount)
     } catch (error) {
       if (!(error instanceof limiterErrors.E_TOO_MANY_REQUESTS)) {
         throw error
       }
       const retryAfter = error.response.availableIn
-      this.enforce(ctx, rule, new E_TOO_MANY_ATTEMPTS(message, retryAfter), {
-        ...details,
+      this.enforce(ctx, rule, new E_TOO_MANY_ATTEMPTS(counter.message, retryAfter), {
+        ...counter.details,
         retryAfter,
       })
     }
+  }
+
+  /**
+   * Tells a successful attempt from a failed one once the controller ran.
+   * Without a custom check: a status below 400 (2xx for APIs, 3xx for
+   * session forms) and no error flashed to the session. A wrong password
+   * on a form is also a redirect: `E_INVALID_CREDENTIALS` flashes its
+   * message (`error`, `errorsBag`) and redirects back, and so do
+   * validation errors.
+   */
+  async isSuccessful(
+    ctx: HttpContext,
+    custom?: (ctx: HttpContext) => boolean | Promise<boolean>
+  ): Promise<boolean> {
+    if (custom) {
+      return custom(ctx)
+    }
+    const flash = (ctx as any).session?.responseFlashMessages
+    const flashedError = flash ? flash.has('error') || flash.has('errorsBag') : false
+    return ctx.response.getStatus() < 400 && !flashedError
   }
 
   /**

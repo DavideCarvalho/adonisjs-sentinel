@@ -10,8 +10,10 @@ const DEFAULTS: SentinelConfig = {
   mode: 'block',
   login: {
     accountField: 'email',
+    rateLimit: true,
     maxAttemptsPerIp: 10,
-    maxAttemptsPerAccount: 5,
+    maxAttemptsPerAccountAndIp: 5,
+    maxAttemptsPerAccount: 50,
     maxAttemptsPerDevice: 10,
     windowDuration: '15 mins',
     blockDuration: '30 mins',
@@ -22,7 +24,9 @@ const DEFAULTS: SentinelConfig = {
     refreshDisposableDomains: false,
     maxSignupsPerIp: 3,
     windowDuration: '1 hour',
-    blockDuration: '24 hours',
+    maxSignupsPerDevice: 3,
+    deviceWindowDuration: '24 hours',
+    blockDuration: '1 hour',
   },
   fingerprint: {
     enabled: false,
@@ -30,6 +34,11 @@ const DEFAULTS: SentinelConfig = {
     headerName: 'x-fp-token',
     maxAgeMs: 60_000,
     blockAiAgents: false,
+  },
+  weights: {
+    failedBrowserCheck: 3,
+    automatedBrowser: 5,
+    disposableEmail: 3,
   },
 }
 
@@ -43,6 +52,13 @@ export function defineConfig(config: SentinelConfigInput = {}): SentinelConfig {
     login: { ...DEFAULTS.login, ...config.login },
     signup: { ...DEFAULTS.signup, ...config.signup },
     fingerprint: { ...DEFAULTS.fingerprint, ...config.fingerprint },
+    weights: { ...DEFAULTS.weights, ...config.weights },
+  }
+
+  for (const [name, weight] of Object.entries(resolved.weights)) {
+    if (!Number.isInteger(weight) || weight < 1) {
+      throw new Error(`[Sentinel] weights.${name} must be an integer of 1 or more`)
+    }
   }
 
   if (resolved.fingerprint.enabled && !resolved.fingerprint.encryptionKey) {

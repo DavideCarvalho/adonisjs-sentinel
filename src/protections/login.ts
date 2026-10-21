@@ -1,6 +1,6 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import type { NextFn } from '@adonisjs/core/types/http'
-import type { Sentinel } from '../sentinel.js'
+import type { Counter, LoginCounter, Sentinel } from '../sentinel.js'
 
 /**
  * Normalizes the account identifier from an untrusted body. Anything that
@@ -12,82 +12,79 @@ function normalizeAccount(input: unknown): string | undefined {
   return account.length > 0 ? account : undefined
 }
 
-/**
- * Without a custom check: a status below 400 (2xx for APIs, 3xx for
- * session forms) and no error flashed to the session. A wrong password
- * on a form is also a redirect: `E_INVALID_CREDENTIALS` flashes its
- * message (`error`, `errorsBag`) and redirects back, and so do
- * validation errors.
- */
-async function isSuccessfulLogin(sentinel: Sentinel, ctx: HttpContext): Promise<boolean> {
-  const custom = sentinel.config.login.isSuccessful
-  if (custom) {
-    return custom(ctx)
-  }
-
-  const flash = (ctx as any).session?.responseFlashMessages
-  const flashedError = flash ? flash.has('error') || flash.has('errorsBag') : false
-  return ctx.response.getStatus() < 400 && !flashedError
-}
+type LoginCounterEntry = Counter & { onSuccess: 'decrement' | 'delete' }
 
 /**
  * Brute force and credential stuffing protection of the login route.
  *
- * A point is reserved per IP, account and device before the controller
- * runs, so attackers are rejected before any password hashing. Successful
- * logins give the points back.
+ * Points are reserved per IP, account (per IP and overall) and device
+ * before the controller runs, so attackers are rejected before any
+ * password hashing. Successful logins give the points back.
  */
 export async function protectLogin(sentinel: Sentinel, ctx: HttpContext, next: NextFn) {
   const config = sentinel.config.login
   const mode = sentinel.modeFor('login')
+  const ip = sentinel.ipIdentity(ctx.request.ip())
   const account = normalizeAccount(ctx.request.input(config.accountField))
   const fsid = sentinel.state(ctx).fingerprint?.fsid
 
-  const counters = [
+  const candidates: {
+    name: LoginCounter
+    parts: string[] | undefined
+    message: string
+    details: Record<string, unknown>
+  }[] = [
     {
-      options: sentinel.loginLimits('ip'),
-      key: sentinel.limiterKey('login', mode, 'ip', sentinel.ipIdentity(ctx.request.ip())),
+      name: 'ip',
+      parts: ['ip', ip],
       message: 'Too many login attempts from this IP address',
       details: { limit: 'ip' },
-      onSuccess: 'decrement' as const,
     },
-    ...(account
-      ? [
-          {
-            options: sentinel.loginLimits('account'),
-            key: sentinel.limiterKey('login', mode, 'account', account),
-            message: 'Too many login attempts for this account',
-            details: { limit: 'account', account },
-            onSuccess: 'delete' as const,
-          },
-        ]
-      : []),
-    ...(fsid
-      ? [
-          {
-            options: sentinel.loginLimits('device'),
-            key: sentinel.limiterKey('login', mode, 'device', fsid),
-            message: 'Too many login attempts from this device',
-            details: { limit: 'device', fsid },
-            onSuccess: 'decrement' as const,
-          },
-        ]
-      : []),
+    {
+      name: 'accountAndIp',
+      parts: account ? ['account-ip', account, ip] : undefined,
+      message: 'Too many login attempts for this account',
+      details: { limit: 'accountAndIp', account },
+    },
+    {
+      name: 'account',
+      parts: account ? ['account', account] : undefined,
+      message: 'Too many login attempts for this account',
+      details: { limit: 'account', account },
+    },
+    {
+      name: 'device',
+      parts: fsid ? ['device', fsid] : undefined,
+      message: 'Too many login attempts from this device',
+      details: { limit: 'device', fsid },
+    },
   ]
+
+  const counters: LoginCounterEntry[] = []
+  for (const { name, parts, message, details } of candidates) {
+    const options = sentinel.loginLimits(name)
+    if (parts && options) {
+      counters.push({
+        options,
+        key: sentinel.limiterKey('login', mode, ...parts),
+        message,
+        details,
+        // The owner proved their identity from this IP. The overall account
+        // counter only gets its points back: one login of the owner must not
+        // wipe an attack spread over many IPs
+        onSuccess: name === 'accountAndIp' ? 'delete' : 'decrement',
+      })
+    }
+  }
 
   /**
    * 1. Reserve the points BEFORE running the controller. `consume()` is
    * an atomic increment-and-check: parallel bursts cannot slip through.
+   * Suspicious requests (rules matched in count mode) cost more points.
    */
+  const weight = sentinel.weight(ctx)
   for (const counter of counters) {
-    await sentinel.consume(
-      ctx,
-      'login',
-      counter.options,
-      counter.key,
-      counter.message,
-      counter.details
-    )
+    await sentinel.consume(ctx, 'login', counter, sentinel.amount(counter, weight))
   }
 
   /**
@@ -97,17 +94,15 @@ export async function protectLogin(sentinel: Sentinel, ctx: HttpContext, next: N
   await next()
 
   /**
-   * 3. Successful login: refund the IP and device points, reset the
-   * account counter (the owner proved their identity). Failures keep
-   * the reserved points.
+   * 3. Successful login: give the points back. Failures keep them.
    */
-  if (await isSuccessfulLogin(sentinel, ctx)) {
+  if (await sentinel.isSuccessful(ctx, config.isSuccessful)) {
     for (const counter of counters) {
       const limiter = sentinel.limiter(counter.options)
       if (counter.onSuccess === 'delete') {
         await limiter.delete(counter.key)
       } else {
-        await limiter.decrement(counter.key)
+        await limiter.decrement(counter.key, sentinel.amount(counter, weight))
       }
     }
   }

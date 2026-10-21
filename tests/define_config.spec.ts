@@ -14,20 +14,37 @@ test.group('defineConfig', () => {
     assert.isTrue(config.signup.blockDisposableEmails)
     assert.isFalse(config.signup.refreshDisposableDomains)
     assert.equal(config.login.accountField, 'email')
-    assert.equal(config.login.maxAttemptsPerAccount, 5)
+    assert.equal(config.login.maxAttemptsPerAccountAndIp, 5)
+    assert.equal(config.login.maxAttemptsPerAccount, 50)
+    assert.isTrue(config.login.rateLimit)
+    assert.equal(config.signup.blockDuration, '1 hour')
+    assert.deepEqual(config.weights, {
+      failedBrowserCheck: 3,
+      automatedBrowser: 5,
+      disposableEmail: 3,
+    })
   })
 
   test('merges partial sections with the defaults', ({ assert }) => {
     const config = defineConfig({ login: { maxAttemptsPerIp: 50 } })
 
     assert.equal(config.login.maxAttemptsPerIp, 50)
-    assert.equal(config.login.maxAttemptsPerAccount, 5)
+    assert.equal(config.login.maxAttemptsPerAccountAndIp, 5)
     assert.equal(config.login.windowDuration, '15 mins')
   })
 
   test('does not share sections between configs', ({ assert }) => {
     defineConfig().login.maxAttemptsPerIp = 1
     assert.equal(defineConfig().login.maxAttemptsPerIp, 10)
+  })
+
+  test('weights are integers of 1 or more', ({ assert }) => {
+    assert.equal(defineConfig({ weights: { automatedBrowser: 2 } }).weights.automatedBrowser, 2)
+    assert.throws(() => defineConfig({ weights: { automatedBrowser: 0 } }), /integer of 1 or more/)
+    assert.throws(
+      () => defineConfig({ weights: { failedBrowserCheck: 1.5 } }),
+      /weights.failedBrowserCheck/
+    )
   })
 
   test('requires a key when fingerprint is enabled', ({ assert }) => {

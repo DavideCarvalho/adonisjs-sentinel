@@ -30,12 +30,19 @@ function login(
 
 async function fail(sentinel: Sentinel, times: number, options: Parameters<typeof login>[1] = {}) {
   for (let i = 0; i < times; i++) {
-    await login(sentinel, { status: 400, ...options }).run()
+    await login(sentinel, { status: 400, ...options })
+      .run()
+      .catch((error) => {
+        if (!(error instanceof E_TOO_MANY_ATTEMPTS)) throw error
+      })
   }
 }
 
 function setup(config: SentinelConfigInput = {}) {
-  return createSentinel({ login: { maxAttemptsPerIp: 10, maxAttemptsPerAccount: 5 }, ...config })
+  return createSentinel({
+    login: { maxAttemptsPerIp: 10, maxAttemptsPerAccountAndIp: 5 },
+    ...config,
+  })
 }
 
 test.group('Login', () => {
@@ -55,17 +62,77 @@ test.group('Login', () => {
     assert.deepInclude(ctx.sentinel!.matches[0].details!, { limit: 'ip' })
   })
 
-  test('blocks an account after 5 failed logins from any IP', async ({ assert }) => {
+  test('blocks an account after 5 failed logins from the same IP', async ({ assert }) => {
+    const sentinel = setup({ login: { maxAttemptsPerIp: 100 } })
+    await fail(sentinel, 5)
+
+    const { ctx, run: next } = login(sentinel, { email: ' JANE@example.com ' })
+    const error = await next().catch((e) => e)
+    assert.instanceOf(error, E_TOO_MANY_ATTEMPTS)
+    assert.equal(error.message, 'Too many login attempts for this account')
+    assert.deepInclude(ctx.sentinel!.matches[0].details!, { limit: 'accountAndIp' })
+  })
+
+  test('a third party cannot lock the owner out from another IP', async ({ assert }) => {
     const sentinel = setup()
-    for (let i = 0; i < 5; i++) {
+    await fail(sentinel, 8, { ip: '198.51.100.66' })
+
+    assert.isTrue(await login(sentinel, { ip: '192.0.2.10', status: 200 }).run())
+  })
+
+  test('blocks an account attacked from many IPs at the overall limit', async ({ assert }) => {
+    const sentinel = setup({ login: { maxAttemptsPerAccount: 6 } })
+    for (let i = 0; i < 6; i++) {
       await login(sentinel, { ip: `198.51.100.${i}` }).run()
     }
 
-    const error = await login(sentinel, { ip: '198.51.100.99', email: ' JANE@example.com ' })
+    const { ctx, run: next } = login(sentinel, { ip: '198.51.100.99' })
+    const error = await next().catch((e) => e)
+    assert.instanceOf(error, E_TOO_MANY_ATTEMPTS)
+    assert.deepInclude(ctx.sentinel!.matches[0].details!, { limit: 'account' })
+  })
+
+  test('a success of the owner does not wipe a distributed attack', async ({ assert }) => {
+    const sentinel = setup({ login: { maxAttemptsPerAccount: 6 } })
+    for (let i = 0; i < 5; i++) {
+      await login(sentinel, { ip: `198.51.100.${i}` }).run()
+    }
+    await login(sentinel, { ip: '192.0.2.10', status: 200 }).run()
+    await login(sentinel, { ip: '198.51.100.50' }).run()
+
+    const error = await login(sentinel, { ip: '198.51.100.51' })
       .run()
       .catch((e) => e)
     assert.instanceOf(error, E_TOO_MANY_ATTEMPTS)
-    assert.equal(error.message, 'Too many login attempts for this account')
+  })
+
+  test('false turns a counter off', async ({ assert }) => {
+    const sentinel = setup({
+      login: { maxAttemptsPerIp: false, maxAttemptsPerAccountAndIp: false },
+    })
+    await fail(sentinel, 12)
+
+    assert.isTrue(await login(sentinel).run())
+  })
+
+  test('rateLimit: false keeps only the device counter', async ({ assert }) => {
+    const sentinel = setup({
+      login: { rateLimit: false, maxAttemptsPerDevice: 2 },
+      // Requests without a token go through, with no IP or account counter
+      fingerprint: { enabled: true, encryptionKey: KEY, mode: 'count' },
+    })
+    for (let i = 0; i < 60; i++) {
+      await login(sentinel).run()
+    }
+
+    for (let i = 0; i < 2; i++) {
+      await login(sentinel, { headers: { 'x-fp-token': await fingerprintToken() } }).run()
+    }
+    const error = await login(sentinel, { headers: { 'x-fp-token': await fingerprintToken() } })
+      .run()
+      .catch((e) => e)
+    assert.instanceOf(error, E_TOO_MANY_ATTEMPTS)
+    assert.equal(error.message, 'Too many login attempts from this device')
   })
 
   test('successful API logins give the points back', async ({ assert }) => {
