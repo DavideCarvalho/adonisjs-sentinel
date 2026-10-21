@@ -1,3 +1,4 @@
+import { createHash, createHmac } from 'node:crypto'
 import { isIPv4, isIPv6 } from 'node:net'
 import type { Exception } from '@adonisjs/core/exceptions'
 import type { HttpContext } from '@adonisjs/core/http'
@@ -86,7 +87,9 @@ export class Sentinel {
   constructor(
     readonly config: SentinelConfig,
     protected limiterManager: LimiterManagerLike,
-    protected logger: Logger
+    protected logger: Logger,
+    /** Key of the account hash in the logs (APP_KEY). */
+    protected logKey?: string
   ) {
     this.disposableEmails = new DisposableEmails(logger)
   }
@@ -215,8 +218,102 @@ export class Sentinel {
   }
 
   /**
+   * The account as written in the logs, see `logging.account`.
+   */
+  logAccount(input: unknown): string | undefined {
+    if (typeof input !== 'string' || this.config.logging.account === false) {
+      return undefined
+    }
+    const account = input.trim().toLowerCase()
+    if (this.config.logging.account === 'plain') {
+      return account
+    }
+    const hash = this.logKey
+      ? createHmac('sha256', this.logKey).update(account)
+      : createHash('sha256').update(account)
+    return hash.digest('hex').slice(0, 32)
+  }
+
+  /**
+   * Request fields of the logs. Flat keys under `sentinel`, so a Loki
+   * `| json` gives `sentinel_rule`, `sentinel_ip`...
+   */
+  logContext(ctx: HttpContext): Record<string, unknown> {
+    const ip = ctx.request.ip()
+    return {
+      method: ctx.request.method(),
+      path: ctx.request.url(),
+      route: ctx.route?.pattern,
+      ip,
+      ipIdentity: this.ipIdentity(ip),
+      userAgent: ctx.request.header('user-agent'),
+    }
+  }
+
+  /**
+   * Logs a match: `warn` when blocked, `info` when let through.
+   */
+  logMatch(ctx: HttpContext, match: SentinelMatch) {
+    if (!this.config.logging.enabled) {
+      return
+    }
+    const { account, detections, ...details } = match.details ?? {}
+    const fields = {
+      event: 'match',
+      rule: match.rule,
+      code: match.code,
+      reason: match.reason,
+      mode: match.mode,
+      action: match.mode === 'block' ? 'blocked' : 'observed',
+      description: match.message,
+      ...details,
+      account: this.logAccount(account),
+      detections,
+      ...this.logContext(ctx),
+    }
+    const reason = match.reason && match.reason !== match.code ? ` ${match.reason}` : ''
+    const message = `[Sentinel] ${match.mode === 'block' ? 'BLOCK' : 'COUNT'} ${match.rule} ${match.code}${reason}`
+    const logger = ctx.logger ?? this.logger
+    if (match.mode === 'block') {
+      logger.warn({ sentinel: fields }, message)
+    } else {
+      logger.info({ sentinel: fields }, `${message} (would have blocked)`)
+    }
+  }
+
+  /**
+   * Logs a protected attempt once the controller ran, as `debug`.
+   */
+  logAttempt(
+    ctx: HttpContext,
+    rule: 'login' | 'signup',
+    fields: { success: boolean; weight: number; counters: Counter[]; account?: unknown }
+  ) {
+    if (!this.config.logging.enabled) {
+      return
+    }
+    const logger = ctx.logger ?? this.logger
+    logger.debug(
+      {
+        sentinel: {
+          event: 'attempt',
+          rule,
+          success: fields.success,
+          weight: fields.weight,
+          counters: fields.counters.map((counter) => counter.details.limit),
+          account: this.logAccount(fields.account),
+          fsid: this.state(ctx).fingerprint?.fsid,
+          ...this.logContext(ctx),
+        },
+      },
+      `[Sentinel] ${rule} attempt ${fields.success ? 'succeeded' : 'failed'}`
+    )
+  }
+
+  /**
    * Applies a rule that matched. In `block` mode the error is thrown, in
-   * `count` mode it is only recorded and logged, and the request goes on.
+   * `count` mode it is only recorded and the request goes on. Both are
+   * logged.
    */
   enforce(
     ctx: HttpContext,
@@ -234,15 +331,11 @@ export class Sentinel {
       ...(details ? { details } : {}),
     }
     this.state(ctx).matches.push(match)
+    this.logMatch(ctx, match)
 
     if (mode === 'block') {
       throw error
     }
-
-    this.logger.warn(
-      { ip: ctx.request.ip(), url: ctx.request.url(), ...match },
-      `[Sentinel] COUNT ${rule} ${match.code} (would have blocked)`
-    )
   }
 
   /**
@@ -373,7 +466,7 @@ export class Sentinel {
         ctx,
         'fingerprint',
         new E_BOT_DETECTED('Automated browser detected', 'E_BOT_DETECTED'),
-        { fsid, detections: blocking }
+        { fsid, detections: blocking, agents: payload.agents }
       )
     }
 

@@ -35,6 +35,10 @@ const DEFAULTS: SentinelConfig = {
     maxAgeMs: 60_000,
     blockAiAgents: false,
   },
+  logging: {
+    enabled: true,
+    account: 'hash',
+  },
   weights: {
     failedBrowserCheck: 3,
     automatedBrowser: 5,
@@ -52,6 +56,7 @@ export function defineConfig(config: SentinelConfigInput = {}): SentinelConfig {
     login: { ...DEFAULTS.login, ...config.login },
     signup: { ...DEFAULTS.signup, ...config.signup },
     fingerprint: { ...DEFAULTS.fingerprint, ...config.fingerprint },
+    logging: { ...DEFAULTS.logging, ...config.logging },
     weights: { ...DEFAULTS.weights, ...config.weights },
   }
 

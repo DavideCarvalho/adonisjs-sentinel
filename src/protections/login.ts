@@ -96,7 +96,9 @@ export async function protectLogin(sentinel: Sentinel, ctx: HttpContext, next: N
   /**
    * 3. Successful login: give the points back. Failures keep them.
    */
-  if (await sentinel.isSuccessful(ctx, config.isSuccessful)) {
+  const success = await sentinel.isSuccessful(ctx, config.isSuccessful)
+  sentinel.logAttempt(ctx, 'login', { success, weight, counters, account })
+  if (success) {
     for (const counter of counters) {
       const limiter = sentinel.limiter(counter.options)
       if (counter.onSuccess === 'delete') {

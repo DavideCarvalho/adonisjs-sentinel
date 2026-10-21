@@ -53,7 +53,14 @@ export async function protectSignup(sentinel: Sentinel, ctx: HttpContext, next: 
 
   await next()
 
-  if (!(await sentinel.isSuccessful(ctx, config.isSuccessful))) {
+  const success = await sentinel.isSuccessful(ctx, config.isSuccessful)
+  sentinel.logAttempt(ctx, 'signup', {
+    success,
+    weight,
+    counters,
+    account: ctx.request.input(config.emailField),
+  })
+  if (!success) {
     for (const counter of counters) {
       await sentinel
         .limiter(counter.options)

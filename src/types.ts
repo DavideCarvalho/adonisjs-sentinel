@@ -123,6 +123,22 @@ export interface SentinelConfig {
     blockAiAgents: boolean
   }
   /**
+   * Structured logs of every match (JSON with the pino logger of AdonisJS,
+   * ready for Loki, Datadog, ELK...). Blocks are logged as `warn`, matches
+   * let through in `count` mode as `info`, every protected attempt as
+   * `debug`.
+   */
+  logging: {
+    /** @default true */
+    enabled: boolean
+    /**
+     * How the account (email) appears in the logs. `hash` is a keyed
+     * HMAC-SHA256 (APP_KEY): the same account always gets the same value,
+     * so you can follow an attack without storing emails. @default 'hash'
+     */
+    account: 'hash' | 'plain' | false
+  }
+  /**
    * Points an attempt costs on the login and signup counters, when a rule
    * in `count` mode matched the request. A normal attempt costs 1, so a
    * suspicious client runs out of attempts sooner instead of only being

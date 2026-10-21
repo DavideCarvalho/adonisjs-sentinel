@@ -109,6 +109,10 @@ export default defineConfig({
     maxAgeMs: 60_000,
     blockAiAgents: false,
   },
+  logging: {
+    enabled: true,
+    account: 'hash', // or 'plain', or false
+  },
   weights: {
     failedBrowserCheck: 3,
     automatedBrowser: 5,
@@ -165,25 +169,77 @@ if (ctx.sentinel?.matches.some((match) => match.mode === 'count')) {
 
 Errors answer like the ones of `@adonisjs/auth`: JSON for API requests, a flashed `error` and a redirect back for HTML forms.
 
-| Error                 | Status | When                                                                      |
-| --------------------- | ------ | ------------------------------------------------------------------------- |
-| `E_TOO_MANY_ATTEMPTS` | 429    | Login or signup limit reached, with a `Retry-After` header                |
-| `E_DISPOSABLE_EMAIL`  | 422    | Signup with a disposable email                                            |
-| `E_BOT_DETECTED`      | 403    | Missing, invalid, expired or replayed browser token, or automated browser |
+The client only gets a generic message. Which counter was reached (IP, account, device), why the browser check failed and which detection rules matched stay on the server, in the [logs](#logging) and in `ctx.sentinel.matches`: an attacker cannot learn what to rotate or fix.
+
+| Error (server side)   | Sent to the client                                                 | Status | When                                                                      |
+| --------------------- | ------------------------------------------------------------------ | ------ | ------------------------------------------------------------------------- |
+| `E_TOO_MANY_ATTEMPTS` | `E_TOO_MANY_ATTEMPTS`, "Too many attempts. Please try again later" | 429    | Login or signup limit reached, with a `Retry-After` header                |
+| `E_DISPOSABLE_EMAIL`  | `E_DISPOSABLE_EMAIL`, "This email address cannot be used"          | 422    | Signup with a disposable email                                            |
+| `E_BOT_DETECTED`      | `E_REQUEST_BLOCKED`, "Request blocked"                             | 403    | Missing, invalid, expired or replayed browser token, or automated browser |
 
 ```json
 {
   "errors": [
     {
       "code": "E_TOO_MANY_ATTEMPTS",
-      "message": "Too many login attempts for this account",
+      "message": "Too many attempts. Please try again later",
       "retryAfter": 1800
     }
   ]
 }
 ```
 
-The messages can be translated with `@adonisjs/i18n` (`errors.E_TOO_MANY_ATTEMPTS`...).
+In your code, the errors keep their detail: `error.message` (`Too many login attempts for this account`), `error.reason` for `E_BOT_DETECTED` (`E_FP_TOKEN_MISSING`...). The client messages can be translated with `@adonisjs/i18n` (`errors.E_TOO_MANY_ATTEMPTS`, `errors.E_DISPOSABLE_EMAIL`, `errors.E_REQUEST_BLOCKED`).
+
+## Logging
+
+Every decision is logged with the pino logger of AdonisJS (`ctx.logger`, so with the `request_id` when enabled), as JSON lines ready for Loki, Datadog or ELK:
+
+| Level   | Event     | When                                                       |
+| ------- | --------- | ---------------------------------------------------------- |
+| `warn`  | `match`   | A request was blocked                                      |
+| `info`  | `match`   | A rule matched in `count` mode (`would have blocked`)      |
+| `debug` | `attempt` | Every login or signup attempt, with its outcome and weight |
+
+```json
+{
+  "level": 40,
+  "request_id": "c1a0...",
+  "sentinel": {
+    "event": "match",
+    "rule": "login",
+    "code": "E_TOO_MANY_ATTEMPTS",
+    "mode": "block",
+    "action": "blocked",
+    "description": "Too many login attempts for this account",
+    "limit": "accountAndIp",
+    "retryAfter": 1800,
+    "account": "d648b243a3e817eaa3309e00e183483f",
+    "method": "POST",
+    "path": "/login",
+    "route": "/login",
+    "ip": "203.0.113.7",
+    "ipIdentity": "203.0.113.7",
+    "userAgent": "Mozilla/5.0 ..."
+  },
+  "msg": "[Sentinel] BLOCK login E_TOO_MANY_ATTEMPTS"
+}
+```
+
+Browser check matches add `reason`, `fsid`, `detections` (the rules that matched) and `agents`. Every field sits under `sentinel`, so Loki's `json` parser gives flat labels. Keep them as parsed labels at query time: `ip`, `fsid` or `account` as stream labels would explode the cardinality of Loki.
+
+```logql
+# Blocks per rule and reason
+sum by (sentinel_rule, sentinel_reason) (count_over_time({app="api"} | json | sentinel_event="match" | sentinel_action="blocked" [5m]))
+
+# What count mode would block, before you switch to block
+{app="api"} | json | sentinel_action="observed"
+
+# Devices blocked most often (an fsid follows a bot across IPs)
+topk(10, sum by (sentinel_fsid) (count_over_time({app="api"} | json | sentinel_fsid!="" [1h])))
+```
+
+Accounts are never logged in clear by default: `account` is a HMAC-SHA256 of the normalized email keyed with your `APP_KEY`, the same for every request of an account, so you can follow an attack without storing emails. `logging.account: 'plain'` logs the email, `false` leaves it out, `logging.enabled: false` turns the logs off.
 
 ## Unblocking someone
 
@@ -224,7 +280,7 @@ The client collects the signals of [FPScanner](https://github.com/antoinevastel/
 
 Only `high` rules block (webdriver, CDP, Playwright, Selenium, context mismatches...). `low` and `medium` ones (SwiftShader, UTC timezone, AI agent...) are only reported in `ctx.sentinel.fingerprint.detections` for your own scoring; set `fingerprint.blockAiAgents: true` to also block AI agents, which may act for a real user. A visitor with DevTools open counts as CDP.
 
-The `reason` of the error tells what failed: `E_FP_TOKEN_MISSING`, `E_FP_TOKEN_INVALID`, `E_FP_TOKEN_EXPIRED`, `E_FP_TOKEN_REPLAYED` or `E_BOT_DETECTED` (the rules that matched are in `ctx.sentinel.matches[].details.detections`). The token is compressed (~2.5 KB) to fit in a header behind nginx.
+On the server, the `reason` of the error and of the match tells what failed: `E_FP_TOKEN_MISSING`, `E_FP_TOKEN_INVALID`, `E_FP_TOKEN_EXPIRED`, `E_FP_TOKEN_REPLAYED` or `E_BOT_DETECTED` (the rules that matched are in `ctx.sentinel.matches[].details.detections`). The client only gets `E_REQUEST_BLOCKED`. The token is compressed (~2.5 KB) to fit in a header behind nginx.
 
 > The key ships to the browser: it is obfuscation, not a secret. It stops scripts that replay raw requests or tokens and naive headless browsers. Someone reading your bundle can still build tokens with clean signals, one per request: the browser check raises the cost of an attack, it does not prove a human. Keep the server side limits on.
 

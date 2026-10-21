@@ -14,7 +14,8 @@ test.group('Errors', () => {
       errors: [
         {
           code: 'E_TOO_MANY_ATTEMPTS',
-          message: 'Too many login attempts from this IP address',
+          // Generic: which limit was reached stays on the server
+          message: 'Too many attempts. Please try again later',
           retryAfter: 1800,
         },
       ],
@@ -30,9 +31,10 @@ test.group('Errors', () => {
     assert.deepEqual(ctx.response.getBody(), {
       errors: [
         {
-          code: 'E_BOT_DETECTED',
-          title: 'Browser verification failed',
-          meta: { reason: 'E_FP_TOKEN_MISSING' },
+          // Neither "bot" nor the reason: a bot would know what to fix
+          code: 'E_REQUEST_BLOCKED',
+          title: 'Request blocked',
+          meta: {},
         },
       ],
     })
@@ -46,9 +48,9 @@ test.group('Errors', () => {
 
     assert.equal(ctx.response.getStatus(), 302)
     assert.equal(ctx.response.getHeader('location'), '/login')
-    assert.equal(session.flashed.error, 'Too many login attempts for this account')
+    assert.equal(session.flashed.error, 'Too many attempts. Please try again later')
     assert.deepEqual(session.flashed.errorsBag, {
-      E_TOO_MANY_ATTEMPTS: 'Too many login attempts for this account',
+      E_TOO_MANY_ATTEMPTS: 'Too many attempts. Please try again later',
     })
   })
 
@@ -58,6 +60,6 @@ test.group('Errors', () => {
     await error.handle(error, ctx)
 
     assert.equal(ctx.response.getStatus(), 403)
-    assert.equal(ctx.response.getBody(), 'Browser verification failed')
+    assert.equal(ctx.response.getBody(), 'Request blocked')
   })
 })

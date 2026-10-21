@@ -19,7 +19,10 @@ export default class SentinelProvider {
       const config = this.app.config.get<SentinelConfig>('sentinel', defineConfig())
       const limiter = await resolver.make('limiter.manager')
       const logger = await resolver.make('logger')
-      return new Sentinel(config, limiter, logger)
+      // Secret of config/app.ts, or a plain string
+      const appKey = this.app.config.get<any>('app.appKey')
+      const logKey = typeof appKey?.release === 'function' ? appKey.release() : appKey
+      return new Sentinel(config, limiter, logger, typeof logKey === 'string' ? logKey : undefined)
     })
     this.app.container.alias('sentinel', Sentinel)
   }

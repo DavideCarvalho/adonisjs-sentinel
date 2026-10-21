@@ -18,14 +18,28 @@ export const KEY = 'test-fingerprint-key'
 /**
  * Sentinel on an in-memory limiter.
  */
-export function createSentinel(config: SentinelConfigInput = {}) {
+export function createSentinel(config: SentinelConfigInput = {}, logKey?: string) {
   const limiter = new LimiterManager({
     default: 'memory',
     stores: { memory: stores.memory({}) },
   })
   const logger = new LoggerFactory().merge({ enabled: false }).create()
 
-  return new Sentinel(defineConfig(config), limiter, logger)
+  return new Sentinel(defineConfig(config), limiter, logger, logKey)
+}
+
+export type LogEntry = { level: string; fields: any; message: string }
+
+/**
+ * Replaces the logger of the request, recording what is logged.
+ */
+export function captureLogs(ctx: HttpContext): LogEntry[] {
+  const entries: LogEntry[] = []
+  const record = (level: string) => (fields: any, message: string) => {
+    entries.push({ level, fields, message })
+  }
+  ;(ctx as any).logger = { warn: record('warn'), info: record('info'), debug: record('debug') }
+  return entries
 }
 
 /**

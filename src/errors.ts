@@ -4,6 +4,10 @@ import type { HttpContext } from '@adonisjs/core/http'
 /**
  * Base of the Sentinel errors. Answers like the errors of @adonisjs/auth:
  * JSON for API requests, flash message and redirect back for HTML forms.
+ *
+ * The client only gets a generic message and code: which counter, rule or
+ * browser check matched stays on the server (`error.message`, the logs and
+ * `ctx.sentinel.matches`), so an attacker cannot learn what to change.
  */
 abstract class SentinelException extends Exception {
   /**
@@ -11,11 +15,23 @@ abstract class SentinelException extends Exception {
    */
   abstract identifier: string
 
+  /**
+   * What the client gets, whatever made the request fail.
+   */
+  abstract publicMessage: string
+
+  /**
+   * Code sent to the client. @default the code of the error
+   */
+  protected publicCode() {
+    return this.code
+  }
+
   protected getResponseMessage(error: this, ctx: HttpContext) {
     if ('i18n' in ctx) {
-      return (ctx.i18n as any).t(error.identifier, {}, error.message) as string
+      return (ctx.i18n as any).t(error.identifier, {}, error.publicMessage) as string
     }
-    return error.message
+    return error.publicMessage
   }
 
   /**
@@ -35,7 +51,7 @@ abstract class SentinelException extends Exception {
         if (session) {
           session.flashExcept(['_csrf', '_method', 'password', 'password_confirmation'])
           session.flash('error', message)
-          session.flashErrors({ [error.code!]: message })
+          session.flashErrors({ [this.publicCode()!]: message })
           ctx.response.redirect('back', true)
         } else {
           ctx.response.status(error.status).send(message)
@@ -45,12 +61,12 @@ abstract class SentinelException extends Exception {
       case 'json':
         ctx.response
           .status(error.status)
-          .send({ errors: [{ code: error.code, message, ...this.meta() }] })
+          .send({ errors: [{ code: this.publicCode(), message, ...this.meta() }] })
         break
       case 'application/vnd.api+json':
         ctx.response
           .status(error.status)
-          .send({ errors: [{ code: error.code, title: message, meta: this.meta() }] })
+          .send({ errors: [{ code: this.publicCode(), title: message, meta: this.meta() }] })
         break
     }
   }
@@ -63,8 +79,10 @@ export class TooManyAttemptsException extends SentinelException {
   static status = 429
   static code = 'E_TOO_MANY_ATTEMPTS'
   identifier = 'errors.E_TOO_MANY_ATTEMPTS'
+  publicMessage = 'Too many attempts. Please try again later'
 
   constructor(
+    /** Which limit was reached, for the logs. */
     message: string,
     /** Seconds before a new attempt is allowed. */
     public retryAfter: number
@@ -89,6 +107,7 @@ export class DisposableEmailException extends SentinelException {
   static status = 422
   static code = 'E_DISPOSABLE_EMAIL'
   identifier = 'errors.E_DISPOSABLE_EMAIL'
+  publicMessage = 'This email address cannot be used'
 
   constructor(message = 'Disposable email addresses are not allowed') {
     super(message)
@@ -101,18 +120,25 @@ export class DisposableEmailException extends SentinelException {
 export class BotDetectedException extends SentinelException {
   static status = 403
   static code = 'E_BOT_DETECTED'
-  identifier = 'errors.E_BOT_DETECTED'
+  identifier = 'errors.E_REQUEST_BLOCKED'
+  publicMessage = 'Request blocked'
 
   constructor(
     message = 'Browser verification failed',
-    /** E_FP_TOKEN_MISSING, E_FP_TOKEN_INVALID, E_FP_TOKEN_EXPIRED, E_FP_TOKEN_REPLAYED or E_BOT_DETECTED. */
+    /**
+     * E_FP_TOKEN_MISSING, E_FP_TOKEN_INVALID, E_FP_TOKEN_EXPIRED,
+     * E_FP_TOKEN_REPLAYED or E_BOT_DETECTED. Never sent to the client.
+     */
     public reason = 'E_BOT_DETECTED'
   ) {
     super(message)
   }
 
-  protected meta() {
-    return { reason: this.reason }
+  /**
+   * "Bot detected" would tell a bot what to fix.
+   */
+  protected publicCode() {
+    return 'E_REQUEST_BLOCKED'
   }
 }
 
