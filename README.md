@@ -277,6 +277,26 @@ sentinel.installAxios(axios) // or axios
 const headers = await sentinel.headers() // or by hand
 ```
 
+#### Inertia
+
+Inertia v3 sends its requests with its own client (axios is optional), so `installAxios` does not apply. Register Sentinel on its `http` client instead, in the browser entrypoint only (`app.tsx`, not `ssr.tsx`):
+
+```tsx
+// inertia/app.tsx
+import { http } from '@inertiajs/react' // re-exported from @inertiajs/core
+import { createSentinel } from '@maximemrf/adonisjs-sentinel/client'
+
+createSentinel({ key: import.meta.env.VITE_SENTINEL_FINGERPRINT_KEY }).installInertia(http)
+```
+
+Every Inertia request but `GET` and `HEAD` then carries a fresh token: `useForm().post()`, `<Form>`, `router.post()`... Your forms stay as they are. Building a token collects live signals, so pages and links do not get one. To pick the requests yourself:
+
+```ts
+sentinel.installInertia(http, {
+  only: ({ url }) => ['/login', '/sign-up'].includes(new URL(url, location.href).pathname),
+})
+```
+
 Once enabled, every request to a protected route without a valid token gets a `403`. Each token is accepted once (its nonce is kept in the limiter store) and expires after 60 seconds: the client builds a new one for every request.
 
 The client collects the signals of [FPScanner](https://github.com/antoinevastel/fpscanner) once per page (a Worker, an iframe, WebGL, codecs... up to a few seconds, started by `createSentinel`), and only sends raw signals: the server runs the 21 rules of FPScanner and computes the `fsid`. On top of them, Sentinel compares the user agent of the token with the `User-Agent` header (a token generated in a browser and sent by a script is caught), flags payloads with most signals blanked, and reports AI agents.

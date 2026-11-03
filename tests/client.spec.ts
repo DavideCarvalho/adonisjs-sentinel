@@ -1,4 +1,6 @@
 import { test } from '@japa/runner'
+import { createSentinel } from '../client/index.js'
+import { inertiaRequestHandler } from '../client/inertia.js'
 import { encryptPayload } from '../client/token.js'
 import { SUMMARIZER_TIMEOUT_MS, ai } from '../client/fpscanner/signals/ai.js'
 import { parseFingerprint } from '../src/fingerprint.js'
@@ -81,5 +83,66 @@ test.group('Browser client | Summarizer', (group) => {
       summarizerLanguageAvailability: 'ERROR',
     })
     assert.isBelow(Date.now() - start, SUMMARIZER_TIMEOUT_MS + 500)
+  })
+})
+
+test.group('Browser client | Inertia', () => {
+  const token = async () => 'fresh-token'
+
+  test('adds the token to the requests that change something', async ({ assert }) => {
+    const handler = inertiaRequestHandler(token, 'x-fp-token')
+    const config = await handler({
+      method: 'post',
+      url: '/login',
+      headers: { 'X-Inertia': true },
+    })
+
+    assert.deepEqual(config.headers, { 'X-Inertia': true, 'x-fp-token': 'fresh-token' })
+  })
+
+  test('leaves GET and HEAD requests untouched', async ({ assert }) => {
+    let built = 0
+    const handler = inertiaRequestHandler(async () => {
+      built++
+      return 'unused'
+    }, 'x-fp-token')
+
+    const get = { method: 'get', url: '/dashboard', headers: { 'X-Inertia': true } }
+    assert.strictEqual(await handler(get), get)
+    await handler({ method: 'HEAD', url: '/' })
+    assert.equal(built, 0)
+  })
+
+  test('only picks the requests that get a token', async ({ assert }) => {
+    const handler = inertiaRequestHandler(token, 'x-fp-token', ({ url }) => url === '/login')
+    const request = (
+      url: string
+    ): { method: string; url: string; headers?: Record<string, unknown> } => ({
+      method: 'post',
+      url,
+    })
+
+    const profile = await handler(request('/profile'))
+    const login = await handler(request('/login'))
+    assert.isUndefined(profile.headers)
+    assert.equal(login.headers?.['x-fp-token'], 'fresh-token')
+  })
+
+  test('installInertia registers the handler and returns its remover', async ({ assert }) => {
+    const handlers: Array<(config: any) => any> = []
+    const remove = () => {}
+    const http = {
+      onRequest(handler: (config: any) => any) {
+        handlers.push(handler)
+        return remove
+      },
+    }
+    const client = createSentinel({ key: KEY })
+
+    assert.strictEqual(client.installInertia(http), remove)
+    assert.lengthOf(handlers, 1)
+    // A GET goes through without building a token (no browser needed)
+    const get = { method: 'get', url: '/' }
+    assert.strictEqual(await handlers[0](get), get)
   })
 })

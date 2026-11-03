@@ -17,15 +17,25 @@
  *
  * // Option C: axios
  * sentinel.installAxios(axios)
+ *
+ * // Option D: Inertia v3 (no axios)
+ * import { http } from '@inertiajs/react'
+ * sentinel.installInertia(http)
  */
 
 import type { FingerprintSignals } from '../src/fpscanner/types.js'
 import { collectLiveSignals, collectSignals } from './fpscanner/collect.js'
 import { HEADER_NAME, encryptPayload, type SentinelPayload } from './token.js'
+import {
+  inertiaRequestHandler,
+  type InertiaHttpLike,
+  type InstallInertiaOptions,
+} from './inertia.js'
 
 export type { SentinelPayload } from './token.js'
 export type { FingerprintSignals } from '../src/fpscanner/types.js'
 export { encryptPayload } from './token.js'
+export type { InertiaHttpLike, InertiaRequest, InstallInertiaOptions } from './inertia.js'
 
 export interface SentinelClientOptions {
   /**
@@ -58,6 +68,12 @@ export interface SentinelClient {
   fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response>
   /** Registers an axios request interceptor. Returns a function that removes it. */
   installAxios(instance: AxiosLike): () => void
+  /**
+   * Registers a request handler on the `http` client of Inertia v3. By
+   * default, every request but GET and HEAD gets a token. Returns a
+   * function that removes it.
+   */
+  installInertia(http: InertiaHttpLike, options?: InstallInertiaOptions): () => void
 }
 
 /** 128 random bits, hex encoded. */
@@ -135,6 +151,10 @@ export function createSentinel(options: SentinelClientOptions): SentinelClient {
     return () => instance.interceptors.request.eject(id)
   }
 
+  function installInertia(http: InertiaHttpLike, installOptions: InstallInertiaOptions = {}) {
+    return http.onRequest(inertiaRequestHandler(token, headerName, installOptions.only))
+  }
+
   // Warm up the signals so the first request is not delayed
   if (typeof window !== 'undefined') {
     void getSignals().catch(() => {})
@@ -146,5 +166,6 @@ export function createSentinel(options: SentinelClientOptions): SentinelClient {
     headers,
     fetch: sentinelFetch,
     installAxios,
+    installInertia,
   }
 }
