@@ -122,7 +122,7 @@ test.group('Logging', () => {
       rule: 'login',
       success: true,
       weight: 1,
-      counters: ['ip', 'accountAndIp', 'account'],
+      counters: ['ip', 'accountAndIp'],
     })
   })
 

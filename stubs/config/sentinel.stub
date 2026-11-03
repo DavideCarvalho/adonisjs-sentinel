@@ -23,8 +23,9 @@ const sentinelConfig = defineConfig({
     maxAttemptsPerIp: 10,
     // Per account and IP: a third party cannot lock the owner out
     maxAttemptsPerAccountAndIp: 5,
-    // Per account from every IP, against attacks spread over many IPs
-    maxAttemptsPerAccount: 50,
+    // Per account from every IP, against attacks spread over many IPs. Off by
+    // default: reaching it also locks the owner out (a third party could do it)
+    maxAttemptsPerAccount: false,
     windowDuration: '15 mins',
     blockDuration: '30 mins',
   },

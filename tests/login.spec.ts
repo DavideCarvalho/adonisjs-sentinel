@@ -80,6 +80,17 @@ test.group('Login', () => {
     assert.isTrue(await login(sentinel, { ip: '192.0.2.10', status: 200 }).run())
   })
 
+  test('by default, an attack spread over many IPs does not lock the owner out', async ({
+    assert,
+  }) => {
+    const sentinel = setup()
+    for (let i = 0; i < 60; i++) {
+      await login(sentinel, { ip: `198.51.100.${i}` }).run()
+    }
+
+    assert.isTrue(await login(sentinel, { ip: '192.0.2.10', status: 200 }).run())
+  })
+
   test('blocks an account attacked from many IPs at the overall limit', async ({ assert }) => {
     const sentinel = setup({ login: { maxAttemptsPerAccount: 6 } })
     for (let i = 0; i < 6; i++) {

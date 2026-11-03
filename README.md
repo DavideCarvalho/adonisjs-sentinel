@@ -42,10 +42,12 @@ Points are reserved on every counter before the controller runs. Successful logi
 | ----------------------------------- | ---------------------------- | -------------------------------------------- |
 | Failed logins per IP                | `maxAttemptsPerIp`           | 10 per 15 min, then blocked 30 min           |
 | Failed logins per account, per IP   | `maxAttemptsPerAccountAndIp` | 5 per 15 min, then blocked 30 min            |
-| Failed logins per account, every IP | `maxAttemptsPerAccount`      | 50 per 15 min, then blocked 30 min           |
+| Failed logins per account, every IP | `maxAttemptsPerAccount`      | Off (`false`)                                |
 | Failed logins per device            | `maxAttemptsPerDevice`       | 10 per 15 min (with the browser client only) |
 
-The account counter is scoped to the IP: someone typing wrong passwords for `jane@example.com` blocks themselves, not Jane. The overall account counter is the safety net against attacks spread over many IPs. It is high on purpose, as reaching it blocks the owner too, and a login of the owner does not reset it.
+The account counter is scoped to the IP: someone typing wrong passwords for `jane@example.com` blocks themselves, not Jane. So by default, a third party cannot lock the owner out.
+
+The overall account counter (`maxAttemptsPerAccount`) slows down attacks spread over many IPs, but it is off by default: reaching it blocks the owner too, from every IP, and a login of the owner does not reset it. Anyone with enough IPs could then keep an account locked. Turn it on with a high value (`maxAttemptsPerAccount: 50`) only if you accept that trade-off.
 
 `false` turns a counter off. Already rate limiting your login yourself? `login: { rateLimit: false }` keeps only the device counter of the browser client.
 
@@ -87,7 +89,7 @@ export default defineConfig({
     rateLimit: true, // false keeps only the device counter
     maxAttemptsPerIp: 10, // false turns a counter off
     maxAttemptsPerAccountAndIp: 5,
-    maxAttemptsPerAccount: 50,
+    maxAttemptsPerAccount: false, // off: it would let a third party lock the owner out
     maxAttemptsPerDevice: 10,
     windowDuration: '15 mins',
     blockDuration: '30 mins',

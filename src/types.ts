@@ -48,7 +48,9 @@ export interface SentinelConfig {
     maxAttemptsPerAccountAndIp: number | false
     /**
      * Failed logins per account from every IP address, against attacks spread
-     * over many IPs. Kept high: reaching it locks the owner out too. @default 50
+     * over many IPs. Off by default: reaching it locks the owner out too, so
+     * a third party could keep an account locked. Keep it high when you turn
+     * it on (50 for example). @default false
      */
     maxAttemptsPerAccount: number | false
     /** Failed logins per browser fingerprint, when fingerprint is enabled. @default 10 */

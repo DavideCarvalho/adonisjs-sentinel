@@ -129,7 +129,7 @@ test.group('Provider', () => {
     assert,
     fs,
   }) => {
-    const app = await createApp(fs.baseUrl)
+    const app = await createApp(fs.baseUrl, { login: { maxAttemptsPerAccount: 50 } })
     const sentinel = await app.container.make('sentinel')
     const perIp = sentinel.limiter(sentinel.loginLimits('accountAndIp')!)
     const overall = sentinel.limiter(sentinel.loginLimits('account')!)
