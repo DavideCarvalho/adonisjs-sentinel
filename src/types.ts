@@ -137,6 +137,13 @@ export interface SentinelConfig {
      * so you can follow an attack without storing emails. @default 'hash'
      */
     account: 'hash' | 'plain' | false
+    /**
+     * Key of the `hash` HMAC. Defaults to the `appKey` of `config/app.ts`
+     * (AdonisJS v6), else the `APP_KEY` environment variable (AdonisJS v7
+     * moved the key to `config/encryption.ts`). Without any key, accounts
+     * are hashed with a plain SHA-256, which a list of emails can reverse.
+     */
+    hashKey?: string | { release(): string }
   }
   /**
    * Points an attempt costs on the login and signup counters, when a rule

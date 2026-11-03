@@ -1,13 +1,22 @@
+import { createHmac } from 'node:crypto'
 import { test } from '@japa/runner'
 import { IgnitorFactory } from '@adonisjs/core/factories'
+import { defineConfig as defineHttpConfig } from '@adonisjs/core/http'
 import { defineConfig as defineLimiterConfig, stores } from '@adonisjs/limiter'
 import SentinelResetLimits from '../commands/sentinel_reset_limits.js'
 import { DEFAULT_FINGERPRINT_KEY, defineConfig } from '../src/define_config.js'
 import { Sentinel } from '../src/sentinel.js'
 import type { SentinelConfigInput } from '../src/types.js'
 
-async function createApp(baseUrl: URL, sentinelConfig?: SentinelConfigInput) {
+async function createApp(
+  baseUrl: URL,
+  sentinelConfig?: SentinelConfigInput,
+  /** `appKey` of config/app.ts, as in a v6 app */
+  appKey?: unknown
+) {
+  // withCoreConfig first: merge() replaces whole sections, so `app` set here wins
   const ignitor = new IgnitorFactory()
+    .withCoreConfig()
     .merge({
       rcFileContents: {
         providers: [
@@ -21,9 +30,11 @@ async function createApp(baseUrl: URL, sentinelConfig?: SentinelConfigInput) {
           stores: { memory: stores.memory({}) },
         }),
         ...(sentinelConfig ? { sentinel: defineConfig(sentinelConfig) } : {}),
+        ...(appKey !== undefined
+          ? { app: { appUrl: 'http://localhost:3333', http: defineHttpConfig({}), appKey } }
+          : {}),
       },
     })
-    .withCoreConfig()
     .withCoreProviders()
     .create(baseUrl)
 
@@ -31,6 +42,23 @@ async function createApp(baseUrl: URL, sentinelConfig?: SentinelConfigInput) {
   await app.init()
   await app.boot()
   return app
+}
+
+function hmac(key: string, account: string) {
+  return createHmac('sha256', key).update(account).digest('hex').slice(0, 32)
+}
+
+/**
+ * Sets APP_KEY for one test, as the env loader of an app does.
+ */
+function withAppKey(cleanup: (fn: () => void) => void, value: string | undefined) {
+  const previous = process.env.APP_KEY
+  if (value === undefined) delete process.env.APP_KEY
+  else process.env.APP_KEY = value
+  cleanup(() => {
+    if (previous === undefined) delete process.env.APP_KEY
+    else process.env.APP_KEY = previous
+  })
 }
 
 test.group('Provider', () => {
@@ -139,5 +167,47 @@ test.group('Provider', () => {
     const command = await ace.create(SentinelResetLimits, [])
     await command.exec()
     command.assertFailed()
+  })
+
+  test('hashes the accounts with APP_KEY in a v7 app (no app.appKey)', async ({
+    assert,
+    fs,
+    cleanup,
+  }) => {
+    withAppKey(cleanup, 'v7-app-key-from-the-env-file')
+    const app = await createApp(fs.baseUrl)
+    const sentinel = await app.container.make('sentinel')
+
+    assert.equal(
+      sentinel.logAccount(' Jane@Example.com '),
+      hmac('v7-app-key-from-the-env-file', 'jane@example.com')
+    )
+  })
+
+  test('uses the appKey of config/app.ts in a v6 app', async ({ assert, fs, cleanup }) => {
+    withAppKey(cleanup, undefined)
+    const appKey = { release: () => 'v6-secret-app-key' }
+    const app = await createApp(fs.baseUrl, undefined, appKey)
+    const sentinel = await app.container.make('sentinel')
+
+    assert.equal(
+      sentinel.logAccount('jane@example.com'),
+      hmac('v6-secret-app-key', 'jane@example.com')
+    )
+  })
+
+  test('logging.hashKey wins over app.appKey and APP_KEY', async ({ assert, fs, cleanup }) => {
+    withAppKey(cleanup, 'env-key')
+    const app = await createApp(
+      fs.baseUrl,
+      { logging: { hashKey: 'dedicated-log-key' } },
+      'app-key'
+    )
+    const sentinel = await app.container.make('sentinel')
+
+    assert.equal(
+      sentinel.logAccount('jane@example.com'),
+      hmac('dedicated-log-key', 'jane@example.com')
+    )
   })
 })

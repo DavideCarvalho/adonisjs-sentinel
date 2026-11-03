@@ -112,6 +112,7 @@ export default defineConfig({
   logging: {
     enabled: true,
     account: 'hash', // or 'plain', or false
+    // hashKey: env.get('SENTINEL_LOG_KEY'), // defaults to APP_KEY
   },
   weights: {
     failedBrowserCheck: 3,
@@ -239,7 +240,7 @@ sum by (sentinel_rule, sentinel_reason) (count_over_time({app="api"} | json | se
 topk(10, sum by (sentinel_fsid) (count_over_time({app="api"} | json | sentinel_fsid!="" [1h])))
 ```
 
-Accounts are never logged in clear by default: `account` is a HMAC-SHA256 of the normalized email keyed with your `APP_KEY`, the same for every request of an account, so you can follow an attack without storing emails. `logging.account: 'plain'` logs the email, `false` leaves it out, `logging.enabled: false` turns the logs off.
+Accounts are never logged in clear by default: `account` is a HMAC-SHA256 of the normalized email keyed with your `APP_KEY`, the same for every request of an account, so you can follow an attack without storing emails. The key is `logging.hashKey` when set, else the `appKey` of `config/app.ts` (AdonisJS v6), else the `APP_KEY` environment variable (AdonisJS v7, where the key moved to `config/encryption.ts`). Without any key, Sentinel warns at boot: a plain SHA-256 of an email can be reversed with a list of emails. `logging.account: 'plain'` logs the email, `false` leaves it out, `logging.enabled: false` turns the logs off.
 
 ## Unblocking someone
 

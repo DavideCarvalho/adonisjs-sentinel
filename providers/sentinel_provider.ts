@@ -14,15 +14,41 @@ export default class SentinelProvider {
 
   constructor(protected app: ApplicationService) {}
 
+  /**
+   * Key of the account hash of the logs: `logging.hashKey`, else the
+   * `appKey` of config/app.ts (v6), else the `APP_KEY` env variable (v7,
+   * where the key moved to config/encryption.ts). Secrets are released.
+   */
+  protected logKey(config: SentinelConfig): string | undefined {
+    const candidates: unknown[] = [
+      config.logging.hashKey,
+      this.app.config.get<unknown>('app.appKey', undefined),
+      process.env.APP_KEY,
+    ]
+    for (const candidate of candidates) {
+      const value =
+        typeof (candidate as any)?.release === 'function'
+          ? (candidate as { release(): unknown }).release()
+          : candidate
+      if (typeof value === 'string' && value.length > 0) {
+        return value
+      }
+    }
+    return undefined
+  }
+
   register() {
     this.app.container.singleton(Sentinel, async (resolver) => {
       const config = this.app.config.get<SentinelConfig>('sentinel', defineConfig())
       const limiter = await resolver.make('limiter.manager')
       const logger = await resolver.make('logger')
-      // Secret of config/app.ts, or a plain string
-      const appKey = this.app.config.get<any>('app.appKey')
-      const logKey = typeof appKey?.release === 'function' ? appKey.release() : appKey
-      return new Sentinel(config, limiter, logger, typeof logKey === 'string' ? logKey : undefined)
+      const logKey = this.logKey(config)
+      if (!logKey && config.logging.enabled && config.logging.account === 'hash') {
+        logger.warn(
+          '[Sentinel] no key to hash the accounts of the logs (logging.hashKey, app.appKey or APP_KEY): they are hashed with a plain SHA-256, which a list of emails can reverse'
+        )
+      }
+      return new Sentinel(config, limiter, logger, logKey)
     })
     this.app.container.alias('sentinel', Sentinel)
   }
