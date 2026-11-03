@@ -14,7 +14,7 @@ export type SentinelMode = 'block' | 'count'
 /**
  * Routes protected by `middleware.sentinel(route)`.
  */
-export type SentinelRoute = 'login' | 'signup'
+export type SentinelRoute = 'login' | 'signup' | 'beacon'
 
 /**
  * Config sections that can reject a request.
@@ -237,9 +237,16 @@ export interface SentinelRequestState {
     /** FPScanner id, computed by the server from the signals. */
     fsid: string
     detections: SentinelDetections
+    /** Values behind the matched rules, with `logging.evidence`. */
+    evidence?: Record<string, unknown>
   }
   /** The shared checks already ran (several Sentinel middleware on a route). */
   checked: boolean
+  /**
+   * Nothing is enforced nor logged as a match: the beacon writes a single
+   * verdict line instead, and never answers with an error.
+   */
+  observeOnly?: boolean
 }
 
 declare module '@adonisjs/core/http' {

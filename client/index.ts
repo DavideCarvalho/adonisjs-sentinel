@@ -21,6 +21,9 @@
  * // Option D: Inertia v3 (no axios)
  * import { http } from '@inertiajs/react'
  * sentinel.installInertia(http)
+ *
+ * // A verdict for every visitor, once per page load
+ * sentinel.beacon('/_sentinel')
  */
 
 import type { FingerprintSignals } from '../src/fpscanner/types.js'
@@ -74,6 +77,13 @@ export interface SentinelClient {
    * function that removes it.
    */
   installInertia(http: InertiaHttpLike, options?: InstallInertiaOptions): () => void
+  /**
+   * Posts one token to the beacon route (`middleware.sentinel('beacon')`),
+   * with the current path, so the server logs a verdict for the visitor.
+   * Sends the `XSRF-TOKEN` cookie of AdonisJS as `X-XSRF-TOKEN` when there
+   * is one (Shield CSRF). Never throws.
+   */
+  beacon(url?: string): Promise<void>
 }
 
 /** 128 random bits, hex encoded. */
@@ -81,6 +91,17 @@ function createNonce(): string {
   const bytes = new Uint8Array(16)
   crypto.getRandomValues(bytes)
   return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
+}
+
+/** Value of a cookie readable from JavaScript. */
+export function readCookie(cookies: string, name: string): string | undefined {
+  for (const part of cookies.split(';')) {
+    const [key, ...rest] = part.trim().split('=')
+    if (key === name) {
+      return decodeURIComponent(rest.join('='))
+    }
+  }
+  return undefined
 }
 
 /** The iframe signal needs `document.body`. */
@@ -155,6 +176,29 @@ export function createSentinel(options: SentinelClientOptions): SentinelClient {
     return http.onRequest(inertiaRequestHandler(token, headerName, installOptions.only))
   }
 
+  async function beacon(url = '/_sentinel'): Promise<void> {
+    try {
+      const beaconHeaders: Record<string, string> = {
+        'content-type': 'application/json',
+        'accept': 'application/json',
+        [headerName]: await token(),
+      }
+      const xsrf = readCookie(document.cookie, 'XSRF-TOKEN')
+      if (xsrf) {
+        beaconHeaders['x-xsrf-token'] = xsrf
+      }
+      await fetch(url, {
+        method: 'POST',
+        headers: beaconHeaders,
+        body: JSON.stringify({ page: location.pathname }),
+        credentials: 'same-origin',
+        keepalive: true,
+      })
+    } catch {
+      // A beacon is best effort: never break the page
+    }
+  }
+
   // Warm up the signals so the first request is not delayed
   if (typeof window !== 'undefined') {
     void getSignals().catch(() => {})
@@ -167,5 +211,6 @@ export function createSentinel(options: SentinelClientOptions): SentinelClient {
     fetch: sentinelFetch,
     installAxios,
     installInertia,
+    beacon,
   }
 }

@@ -291,6 +291,22 @@ sentinel.installAxios(axios) // or axios
 const headers = await sentinel.headers() // or by hand
 ```
 
+#### Beacon: a verdict for every visitor
+
+The token only reaches the routes you protect, and a browser cannot add a header to the first load of a page. To get a verdict for every visitor that runs JavaScript, homepage included, post one token per page load to a beacon route:
+
+```ts
+// start/routes.ts
+router.post('/_sentinel', () => {}).use(middleware.sentinel('beacon'))
+```
+
+```ts
+// in the browser entrypoint
+sentinel.beacon('/_sentinel')
+```
+
+The beacon never blocks, whatever the mode (an error would be flashed to the session of a real visitor): it answers `204` and logs one `info` line, `[Sentinel] BEACON clean`, `flagged hasUTCTimezone`, `bot hasWebdriver hasCDP` or `invalid E_FP_TOKEN_MISSING`, with the page, the `fsid`, the matched rules and their [evidence](#logging) when enabled. The client sends the `XSRF-TOKEN` cookie of AdonisJS as `X-XSRF-TOKEN`, so Shield accepts it. Page views without a beacon come from clients that do not run JavaScript, most scripts and crawlers.
+
 #### Inertia
 
 Inertia v3 sends its requests with its own client (axios is optional), so `installAxios` does not apply. Register Sentinel on its `http` client instead, in the browser entrypoint only (`app.tsx`, not `ssr.tsx`):

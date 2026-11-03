@@ -306,6 +306,51 @@ export class Sentinel {
   }
 
   /**
+   * Logs the verdict of a beacon, one `info` line per page load: `clean`,
+   * `flagged` (only low / medium rules), `bot` or `invalid` (the token
+   * itself failed).
+   */
+  logBeacon(ctx: HttpContext, page: string | undefined) {
+    if (!this.config.logging.enabled) {
+      return
+    }
+    const state = this.state(ctx)
+    const failure = state.matches.find((match) => match.rule === 'fingerprint')
+    const fingerprint = state.fingerprint
+    const rules = Object.fromEntries(
+      Object.entries(fingerprint?.detections ?? {})
+        .filter(([, { detected }]) => detected)
+        .map(([rule, { severity }]) => [rule, severity])
+    )
+    let verdict: 'clean' | 'flagged' | 'bot' | 'invalid' = 'clean'
+    if (failure) {
+      verdict = failure.reason === 'E_BOT_DETECTED' ? 'bot' : 'invalid'
+    } else if (Object.keys(rules).length > 0) {
+      verdict = 'flagged'
+    }
+
+    const reason = verdict === 'invalid' ? ` ${failure!.reason}` : ''
+    const listed = Object.keys(rules).length ? ` ${Object.keys(rules).join(' ')}` : ''
+    const logger = ctx.logger ?? this.logger
+    logger.info(
+      {
+        sentinel: {
+          event: 'beacon',
+          verdict,
+          ...(failure?.reason && verdict === 'invalid' ? { reason: failure.reason } : {}),
+          rules,
+          fsid: fingerprint?.fsid,
+          agents: fingerprint?.agents,
+          ...(fingerprint?.evidence ? { evidence: fingerprint.evidence } : {}),
+          page,
+          ...this.logContext(ctx),
+        },
+      },
+      `[Sentinel] BEACON ${verdict}${reason}${listed}`
+    )
+  }
+
+  /**
    * Logs a protected attempt once the controller ran, as `debug`.
    */
   logAttempt(
@@ -345,7 +390,8 @@ export class Sentinel {
     error: Exception,
     details?: Record<string, unknown>
   ): void {
-    const mode = this.modeFor(rule)
+    const observeOnly = this.state(ctx).observeOnly === true
+    const mode = observeOnly ? 'count' : this.modeFor(rule)
     const match: SentinelMatch = {
       rule,
       code: error.code ?? 'E_SENTINEL',
@@ -355,7 +401,9 @@ export class Sentinel {
       ...(details ? { details } : {}),
     }
     this.state(ctx).matches.push(match)
-    this.logMatch(ctx, match)
+    if (!observeOnly) {
+      this.logMatch(ctx, match)
+    }
 
     if (mode === 'block') {
       throw error
@@ -496,11 +544,16 @@ export class Sentinel {
         new E_BOT_DETECTED('Automated browser detected', 'E_BOT_DETECTED'),
         { fsid, detections: blocking, agents: payload.agents, ...(evidence ? { evidence } : {}) }
       )
-    } else if (evidence && Object.keys(evidence).length > 0) {
+    } else if (evidence && Object.keys(evidence).length > 0 && !this.state(ctx).observeOnly) {
       this.logFlagged(ctx, fsid, evidence)
     }
 
     // Also in count mode and for low / medium rules, so the app can score the request itself
-    this.state(ctx).fingerprint = { ...payload, fsid, detections }
+    this.state(ctx).fingerprint = {
+      ...payload,
+      fsid,
+      detections,
+      ...(evidence ? { evidence } : {}),
+    }
   }
 }
