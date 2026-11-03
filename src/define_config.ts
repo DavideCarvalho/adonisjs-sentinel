@@ -38,6 +38,7 @@ const DEFAULTS: SentinelConfig = {
   logging: {
     enabled: true,
     account: 'hash',
+    evidence: false,
   },
   weights: {
     failedBrowserCheck: 3,

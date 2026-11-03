@@ -7,6 +7,7 @@ import type { Limiter } from '@adonisjs/limiter'
 import type { LimiterConsumptionOptions } from '@adonisjs/limiter/types'
 import { errors as limiterErrors } from '@adonisjs/limiter'
 import { E_BOT_DETECTED, E_TOO_MANY_ATTEMPTS } from './errors.js'
+import { collectEvidence } from './evidence.js'
 import { detectBot, parseFingerprint } from './fingerprint.js'
 import { DisposableEmails } from './services/disposable_emails.js'
 import type {
@@ -282,6 +283,29 @@ export class Sentinel {
   }
 
   /**
+   * Logs a request that only matched `low` / `medium` rules (nothing to
+   * enforce), as `info`. Only with `logging.evidence`.
+   */
+  logFlagged(ctx: HttpContext, fsid: string, evidence: Record<string, unknown>) {
+    if (!this.config.logging.enabled) {
+      return
+    }
+    const logger = ctx.logger ?? this.logger
+    logger.info(
+      {
+        sentinel: {
+          event: 'flagged',
+          rule: 'fingerprint',
+          fsid,
+          evidence,
+          ...this.logContext(ctx),
+        },
+      },
+      `[Sentinel] FLAGGED fingerprint ${Object.keys(evidence).join(' ')}`
+    )
+  }
+
+  /**
    * Logs a protected attempt once the controller ran, as `debug`.
    */
   logAttempt(
@@ -454,7 +478,11 @@ export class Sentinel {
       )
     }
 
-    const { fsid, detections } = detectBot(payload, ctx.request.header('user-agent'))
+    const userAgent = ctx.request.header('user-agent')
+    const { fsid, detections } = detectBot(payload, userAgent)
+    const evidence = this.config.logging.evidence
+      ? collectEvidence(payload, detections, userAgent)
+      : undefined
     const blocking = Object.entries(detections)
       .filter(
         ([rule, { detected, severity }]) =>
@@ -466,8 +494,10 @@ export class Sentinel {
         ctx,
         'fingerprint',
         new E_BOT_DETECTED('Automated browser detected', 'E_BOT_DETECTED'),
-        { fsid, detections: blocking, agents: payload.agents }
+        { fsid, detections: blocking, agents: payload.agents, ...(evidence ? { evidence } : {}) }
       )
+    } else if (evidence && Object.keys(evidence).length > 0) {
+      this.logFlagged(ctx, fsid, evidence)
     }
 
     // Also in count mode and for low / medium rules, so the app can score the request itself

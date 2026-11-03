@@ -146,6 +146,14 @@ export interface SentinelConfig {
      * are hashed with a plain SHA-256, which a list of emails can reverse.
      */
     hashKey?: string | { release(): string }
+    /**
+     * Adds, for every detection rule that matched (`high`, `medium` and
+     * `low`), the signal values it decided on: `cpuCount: 96`, both user
+     * agents of a mismatch... Requests that only match `low` / `medium`
+     * rules are logged too (`info`, event `flagged`). These values describe
+     * the device: only those of the matched rules are logged. @default false
+     */
+    evidence: boolean
   }
   /**
    * Points an attempt costs on the login and signup counters, when a rule

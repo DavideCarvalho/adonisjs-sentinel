@@ -115,6 +115,7 @@ export default defineConfig({
     enabled: true,
     account: 'hash', // or 'plain', or false
     // hashKey: env.get('SENTINEL_LOG_KEY'), // defaults to APP_KEY
+    evidence: false, // true: signal values of every matched rule
   },
   weights: {
     failedBrowserCheck: 3,
@@ -243,6 +244,19 @@ topk(10, sum by (sentinel_fsid) (count_over_time({app="api"} | json | sentinel_f
 ```
 
 Accounts are never logged in clear by default: `account` is a HMAC-SHA256 of the normalized email keyed with your `APP_KEY`, the same for every request of an account, so you can follow an attack without storing emails. The key is `logging.hashKey` when set, else the `appKey` of `config/app.ts` (AdonisJS v6), else the `APP_KEY` environment variable (AdonisJS v7, where the key moved to `config/encryption.ts`). Without any key, Sentinel warns at boot: a plain SHA-256 of an email can be reversed with a list of emails. `logging.account: 'plain'` logs the email, `false` leaves it out, `logging.enabled: false` turns the logs off.
+
+To tell a false positive from a bot, `logging.evidence: true` adds the signal values each matched rule decided on, for every severity:
+
+```json
+"evidence": {
+  "hasCDP": { "severity": "high", "cdp": true, "note": "also true when DevTools is open" },
+  "hasHighCPUCount": { "severity": "high", "cpuCount": 96 },
+  "userAgentMismatch": { "severity": "high", "token": "Mozilla/5.0 …", "header": "python-requests/2.32" },
+  "hasUTCTimezone": { "severity": "medium", "timezone": "UTC" }
+}
+```
+
+Requests that only match `low` or `medium` rules are then logged too, as `info` with the event `flagged` (`[Sentinel] FLAGGED fingerprint hasUTCTimezone`): they are never enforced, but they are the first place to look for false positives. These values describe the device, so only those of the matched rules are logged, never the whole fingerprint, and the option is off by default.
 
 ## Unblocking someone
 
