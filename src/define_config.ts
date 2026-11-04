@@ -41,7 +41,7 @@ const DEFAULTS: SentinelConfig = {
     evidence: false,
   },
   weights: {
-    failedBrowserCheck: 3,
+    failedBrowserCheck: 1,
     automatedBrowser: 5,
     disposableEmail: 3,
   },

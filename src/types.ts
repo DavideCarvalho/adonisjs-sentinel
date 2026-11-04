@@ -160,10 +160,11 @@ export interface SentinelConfig {
    * in `count` mode matched the request. A normal attempt costs 1, so a
    * suspicious client runs out of attempts sooner instead of only being
    * logged. The highest matching weight applies, capped at the limit of
-   * the counter: the client always keeps one attempt.
+   * the counter: the client always keeps one attempt. Weights only apply
+   * while the login or signup counters are in `block` mode.
    */
   weights: {
-    /** Browser token missing, invalid, expired or replayed. @default 3 */
+    /** Browser token missing, invalid, expired or replayed. @default 1 */
     failedBrowserCheck: number
     /** Automated browser detected by the browser check. @default 5 */
     automatedBrowser: number

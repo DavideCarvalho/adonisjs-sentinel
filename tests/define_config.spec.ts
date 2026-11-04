@@ -19,7 +19,7 @@ test.group('defineConfig', () => {
     assert.isTrue(config.login.rateLimit)
     assert.equal(config.signup.blockDuration, '1 hour')
     assert.deepEqual(config.weights, {
-      failedBrowserCheck: 3,
+      failedBrowserCheck: 1,
       automatedBrowser: 5,
       disposableEmail: 3,
     })

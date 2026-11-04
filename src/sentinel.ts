@@ -174,9 +174,14 @@ export class Sentinel {
 
   /**
    * Points the request costs on the login and signup counters: the highest
-   * weight of the rules that matched in `count` mode, 1 otherwise.
+   * weight of the rules that matched in `count` mode, 1 otherwise. Always 1
+   * when the counter itself is in `count` mode: it blocks nobody, so a weight
+   * would only inflate the "would have blocked" lines.
    */
-  weight(ctx: HttpContext): number {
+  weight(ctx: HttpContext, rule: 'login' | 'signup'): number {
+    if (this.modeFor(rule) === 'count') {
+      return 1
+    }
     const weights = this.config.weights
     let weight = 1
     for (const match of this.state(ctx).matches) {

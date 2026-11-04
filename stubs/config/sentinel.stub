@@ -53,10 +53,11 @@ const sentinelConfig = defineConfig({
 
   /**
    * Points an attempt costs when a rule in 'count' mode matched it (a normal
-   * attempt costs 1): suspicious clients run out of attempts sooner.
+   * attempt costs 1): suspicious clients run out of attempts sooner. Only
+   * while the login or signup counters are in 'block' mode.
    */
   weights: {
-    failedBrowserCheck: 3,
+    failedBrowserCheck: 1,
     automatedBrowser: 5,
     disposableEmail: 3,
   },

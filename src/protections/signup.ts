@@ -41,11 +41,13 @@ export async function protectSignup(sentinel: Sentinel, ctx: HttpContext, next: 
    * Reserve the points before the controller, so parallel bursts cannot
    * slip through, and give them back when the signup failed: only created
    * accounts count, a typo in the form does not. A disposable email that
-   * was let through costs more.
+   * was let through costs more, unless the counters only observe.
    */
   const weight = Math.max(
-    sentinel.weight(ctx),
-    domain && !config.blockDisposableEmails ? sentinel.config.weights.disposableEmail : 1
+    sentinel.weight(ctx, 'signup'),
+    mode === 'block' && domain && !config.blockDisposableEmails
+      ? sentinel.config.weights.disposableEmail
+      : 1
   )
   for (const counter of counters) {
     await sentinel.consume(ctx, 'signup', counter, sentinel.amount(counter, weight))

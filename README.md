@@ -118,7 +118,7 @@ export default defineConfig({
     evidence: false, // true: signal values of every matched rule
   },
   weights: {
-    failedBrowserCheck: 3,
+    failedBrowserCheck: 1,
     automatedBrowser: 5,
     disposableEmail: 3,
   },
@@ -140,12 +140,12 @@ In `count` mode, matches are logged (`[Sentinel] COUNT login E_TOO_MANY_ATTEMPTS
 
 ## Weights
 
-A request let through in `count` mode is not free: it costs more points on the login and signup counters. A human keeps their 5 login attempts, a bot gets one or two.
+When the login or signup counters are in `block` and a rule such as the browser check is in `count`, a request let through by that rule is not free: it costs more points on the counters. A human keeps their 5 login attempts, a detected bot gets one.
 
 | Weight               | Default | When                                                          |
 | -------------------- | ------- | ------------------------------------------------------------- |
 | (normal attempt)     | 1       |                                                               |
-| `failedBrowserCheck` | 3       | Browser token missing, invalid, expired or replayed           |
+| `failedBrowserCheck` | 1       | Browser token missing, invalid, expired or replayed           |
 | `automatedBrowser`   | 5       | Automated browser detected                                    |
 | `disposableEmail`    | 3       | Disposable email let through (`blockDisposableEmails: false`) |
 
@@ -153,6 +153,10 @@ A request let through in `count` mode is not free: it costs more points on the l
 fingerprint: { enabled: true, encryptionKey: env.get('SENTINEL_FINGERPRINT_KEY'), mode: 'count' },
 weights: { automatedBrowser: 10 },
 ```
+
+`failedBrowserCheck` stays at 1 by default: a real visitor can lose the token (a script blocker, a browser that cannot build it), and at 3 a single typo would lock them out for the whole block duration. Raise it once your logs show that your users always send a token.
+
+When the counters are in `count` too, for instance with a global `mode: 'count'`, every attempt costs 1: nothing is blocked, so a weight would only inflate the `would have blocked` lines.
 
 The highest matching weight applies, capped at the limit of each counter, so a client always keeps one attempt. A successful login gives back exactly what it took. Weights rely on the weighted consumption of `@adonisjs/limiter` ([adonisjs/limiter#16](https://github.com/adonisjs/limiter/pull/16)).
 
