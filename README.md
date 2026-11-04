@@ -307,6 +307,8 @@ sentinel.beacon('/_sentinel')
 
 The beacon never blocks, whatever the mode (an error would be flashed to the session of a real visitor): it answers `204` and logs one `info` line, `[Sentinel] BEACON clean`, `flagged hasUTCTimezone`, `bot hasWebdriver hasCDP` or `invalid E_FP_TOKEN_MISSING`, with the page, the `fsid`, the matched rules and their [evidence](#logging) when enabled. The client sends the `XSRF-TOKEN` cookie of AdonisJS as `X-XSRF-TOKEN`, so Shield accepts it. Page views without a beacon come from clients that do not run JavaScript, most scripts and crawlers.
 
+Use the beacon for observation only, like count mode: its verdicts are indicative, not proof. `clean` does not mean human, because a stealth browser can hide these signals and the payload can be forged, since the key ships in the browser. Do not grant access or trust based on a beacon verdict.
+
 #### Inertia
 
 Inertia v3 sends its requests with its own client (axios is optional), so `installAxios` does not apply. Register Sentinel on its `http` client instead, in the browser entrypoint only (`app.tsx`, not `ssr.tsx`):
