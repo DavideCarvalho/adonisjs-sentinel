@@ -10,6 +10,12 @@ import type { FingerprintPayload, SentinelDetections } from './types.js'
  */
 const MAX_PAYLOAD_BYTES = 256 * 1024
 
+/**
+ * Longest fsid kept. A real one stays under 200 characters, even with the
+ * longest IANA time zone.
+ */
+const MAX_FSID = 256
+
 function xor(data: Uint8Array, key: string): Buffer {
   const keyBytes = Buffer.from(key, 'utf8')
   const out = Buffer.alloc(data.length)
@@ -100,5 +106,6 @@ export function detectBot(payload: FingerprintPayload, userAgent?: string) {
     aiAgent: { detected: payload.agents.length > 0, severity: 'medium' },
   }
 
-  return { fsid: fingerprintId(payload.signals, fpscanner), detections }
+  // Bounded by the shape checks already, capped in case a future signal is not
+  return { fsid: fingerprintId(payload.signals, fpscanner).slice(0, MAX_FSID), detections }
 }

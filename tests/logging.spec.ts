@@ -53,6 +53,15 @@ test.group('Logging', () => {
     assert.isAbove(entry.fields.sentinel.retryAfter, 0)
   })
 
+  test('the User-Agent is cut in the logs', async ({ assert }) => {
+    const sentinel = createSentinel({ login: { maxAttemptsPerAccountAndIp: 1 } })
+    const headers = { 'user-agent': 'U'.repeat(7000) }
+    await attempt(sentinel, { headers })
+    const { logs } = await attempt(sentinel, { headers })
+
+    assert.lengthOf(matches(logs)[0].fields.sentinel.userAgent, 256)
+  })
+
   test('the account is hashed by default, never logged in clear', async ({ assert }) => {
     const sentinel = createSentinel({ login: { maxAttemptsPerAccountAndIp: 1 } }, 'app-key')
     await attempt(sentinel)

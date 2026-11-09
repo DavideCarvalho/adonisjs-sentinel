@@ -4,7 +4,7 @@
  * key the rules read must be there, and nothing else is kept.
  */
 
-import { ERROR, INIT } from './utils.js'
+import { ERROR, INIT, NA, SKIPPED } from './utils.js'
 import type { FingerprintSignals } from './types.js'
 
 /** `true` marks a leaf (primitive, or a small array of them). */
@@ -195,12 +195,37 @@ function sanitize(shape: Shape, value: unknown): unknown {
   return output
 }
 
+const MARKERS = new Set<unknown>([ERROR, INIT, NA, SKIPPED])
+
+/**
+ * Signals copied as is into the fsid, which ends up in the limiter keys
+ * and in every log line: a forged 4 KB timezone would give a 12 KB fsid.
+ * A real browser sends an IANA zone and bitmasks of 0 / 1 (or a marker
+ * when the signal could not be read).
+ */
+function hasBoundedFsidParts(signals: FingerprintSignals): boolean {
+  // A group that threw is ERROR as a whole, so every level can be a string
+  const s = signals as any
+  const timezone = s.locale?.internationalization?.timezone
+  const bitmasks = [s.browser?.features?.bitmask, s.browser?.extensions?.bitmask]
+  return (
+    (typeof timezone !== 'string' || timezone.length <= 64) &&
+    bitmasks.every(
+      (bitmask) =>
+        typeof bitmask !== 'string' || MARKERS.has(bitmask) || /^[01]{1,64}$/.test(bitmask)
+    )
+  )
+}
+
 /**
  * Validated copy of the signals, or null.
  */
 export function parseSignals(value: unknown): FingerprintSignals | null {
   const signals = sanitize(SIGNALS, value)
-  return typeof signals === 'object' && signals !== null ? (signals as FingerprintSignals) : null
+  if (typeof signals !== 'object' || signals === null) {
+    return null
+  }
+  return hasBoundedFsidParts(signals as FingerprintSignals) ? (signals as FingerprintSignals) : null
 }
 
 /**

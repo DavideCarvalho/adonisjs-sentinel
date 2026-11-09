@@ -79,6 +79,11 @@ export interface Counter {
 const CLOCK_SKEW_MS = 5000
 
 /**
+ * Longest User-Agent written in the logs.
+ */
+const MAX_LOGGED_USER_AGENT = 256
+
+/**
  * Shared state and checks of the Sentinel middleware. Registered as a
  * singleton by the provider.
  */
@@ -262,7 +267,8 @@ export class Sentinel {
       route: ctx.route?.pattern,
       ip,
       ipIdentity: this.ipIdentity(ip),
-      userAgent: ctx.request.header('user-agent'),
+      // Sent by the client: cut, a 7 KB header would be copied in every line
+      userAgent: ctx.request.header('user-agent')?.slice(0, MAX_LOGGED_USER_AGENT),
     }
   }
 

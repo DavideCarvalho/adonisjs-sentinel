@@ -21,6 +21,26 @@ test.group('Browser client', () => {
     assert.deepEqual(parseFingerprint(token, KEY), payload)
   })
 
+  test('refuses the signals copied as is into the fsid when they are oversized', async ({
+    assert,
+  }) => {
+    const parse = async (edit: Parameters<typeof browserSignals>[0]) =>
+      parseFingerprint(
+        await encryptPayload(
+          { time: Date.now(), nonce: 'a'.repeat(32), agents: [], signals: browserSignals(edit) },
+          KEY
+        ),
+        KEY
+      )
+
+    assert.isNull(await parse((s) => (s.locale.internationalization.timezone = 'T'.repeat(4096))))
+    assert.isNull(await parse((s) => (s.browser.features.bitmask = '1'.repeat(65))))
+    assert.isNull(await parse((s) => (s.browser.extensions.bitmask = 'x')))
+    // Markers of a signal that could not be read stay valid
+    assert.isNotNull(await parse((s) => (s.browser.extensions.bitmask = 'ERROR')))
+    assert.isNotNull(await parse((s) => (s.locale.internationalization.timezone = 'ERROR')))
+  })
+
   test('compresses the signals to fit in a header', async ({ assert }) => {
     const token = await encryptPayload(
       { time: Date.now(), nonce: 'a'.repeat(32), agents: [], signals: browserSignals() },
