@@ -42,19 +42,19 @@ export async function protectLogin(sentinel: Sentinel, ctx: HttpContext, next: N
     },
     {
       name: 'accountAndIp',
-      parts: account ? ['account-ip', account, ip] : undefined,
+      parts: account ? ['account-ip', sentinel.keyPart(account), ip] : undefined,
       message: 'Too many login attempts for this account',
       details: { limit: 'accountAndIp', account },
     },
     {
       name: 'account',
-      parts: account ? ['account', account] : undefined,
+      parts: account ? ['account', sentinel.keyPart(account)] : undefined,
       message: 'Too many login attempts for this account',
       details: { limit: 'account', account },
     },
     {
       name: 'device',
-      parts: fsid ? ['device', fsid] : undefined,
+      parts: fsid ? ['device', sentinel.keyPart(fsid)] : undefined,
       message: 'Too many login attempts from this device',
       details: { limit: 'device', fsid },
     },

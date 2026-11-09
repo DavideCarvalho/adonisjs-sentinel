@@ -45,13 +45,13 @@ export default class SentinelResetLimits extends BaseCommand {
       if (account) {
         counters.push([
           sentinel.loginLimits('account'),
-          sentinel.limiterKey('login', mode, 'account', account),
+          sentinel.limiterKey('login', mode, 'account', sentinel.keyPart(account)),
         ])
       }
       if (ip && account) {
         counters.push([
           sentinel.loginLimits('accountAndIp'),
-          sentinel.limiterKey('login', mode, 'account-ip', account, ip),
+          sentinel.limiterKey('login', mode, 'account-ip', sentinel.keyPart(account), ip),
         ])
       }
     }

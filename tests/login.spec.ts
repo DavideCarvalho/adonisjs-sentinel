@@ -257,6 +257,19 @@ test.group('Login', () => {
     assert.equal(error.message, 'Too many login attempts from this device')
   })
 
+  test('keys the account by its SHA-256, whatever its length', async ({ assert }) => {
+    const sentinel = setup({ login: { maxAttemptsPerAccount: 2 } })
+    const email = `${'a'.repeat(900_000)}@example.com`
+    const attempt = (ip: string) => login(sentinel, { ip, email }).run()
+    await attempt('192.0.2.1')
+    await attempt('192.0.2.2')
+
+    const key = sentinel.limiterKey('login', 'block', 'account', sentinel.keyPart(email))
+    assert.isBelow(key.length, 100)
+    assert.equal(await sentinel.limiter(sentinel.loginLimits('account')!).remaining(key), 0)
+    assert.instanceOf(await attempt('192.0.2.3').catch((e) => e), E_TOO_MANY_ATTEMPTS)
+  })
+
   test('reads the account from a custom field', async ({ assert }) => {
     const sentinel = setup({ login: { accountField: 'username', maxAttemptsPerAccount: 2 } })
     const attempt = (ip: string) =>

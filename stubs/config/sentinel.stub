@@ -17,7 +17,7 @@ const sentinelConfig = defineConfig({
 
   /**
    * Failed logins, counted before the password is hashed. false turns a
-   * counter off, rateLimit: false keeps only the device counter.
+   * counter off, rateLimit: false keeps only the device counter (if set).
    */
   login: {
     maxAttemptsPerIp: 10,

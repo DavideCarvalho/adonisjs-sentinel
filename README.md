@@ -43,13 +43,13 @@ Points are reserved on every counter before the controller runs. Successful logi
 | Failed logins per IP                | `maxAttemptsPerIp`           | 10 per 15 min, then blocked 30 min           |
 | Failed logins per account, per IP   | `maxAttemptsPerAccountAndIp` | 5 per 15 min, then blocked 30 min            |
 | Failed logins per account, every IP | `maxAttemptsPerAccount`      | Off (`false`)                                |
-| Failed logins per device            | `maxAttemptsPerDevice`       | 10 per 15 min (with the browser client only) |
+| Failed logins per device            | `maxAttemptsPerDevice`       | Off (`false`), browser client only           |
 
 The account counter is scoped to the IP: someone typing wrong passwords for `jane@example.com` blocks themselves, not Jane. So by default, a third party cannot lock the owner out.
 
 The overall account counter (`maxAttemptsPerAccount`) slows down attacks spread over many IPs, but it is off by default: reaching it blocks the owner too, from every IP, and a login of the owner does not reset it. Anyone with enough IPs could then keep an account locked. Turn it on with a high value (`maxAttemptsPerAccount: 50`) only if you accept that trade-off.
 
-`false` turns a counter off. Already rate limiting your login yourself? `login: { rateLimit: false }` keeps only the device counter of the browser client.
+`false` turns a counter off. Already rate limiting your login yourself? `login: { rateLimit: false }` keeps only the device counter of the browser client, when `maxAttemptsPerDevice` is set.
 
 IPv6 addresses are counted per `/64`: a single host usually gets a whole `/64` and could change address at every attempt otherwise.
 
@@ -64,7 +64,7 @@ login: {
 
 ### Signup
 
-Disposable emails get a `422`, and an IP can create 3 accounts per hour (then blocked 1 hour). Only successful signups count: a validation error gives the point back, like a failed login does (same success check, `signup.isSuccessful` to override it). With the browser client, a device can create 3 accounts per 24 hours (`maxSignupsPerDevice`, `deviceWindowDuration`).
+Disposable emails get a `422`, and an IP can create 3 accounts per hour (then blocked 1 hour). Only successful signups count: a validation error gives the point back, like a failed login does (same success check, `signup.isSuccessful` to override it). With the browser client, `maxSignupsPerDevice` (with `deviceWindowDuration`) also limits signups per device. Off by default, like `maxAttemptsPerDevice`: the device id (`fsid`) is computed from browser signals, so devices of the same model share it and a third party could block them all, while a bot can change its own at will.
 
 `blockDisposableEmails: false` lets disposable emails through, but each one costs 3 signups (`weights.disposableEmail`). You can also use the VineJS rule in your validators:
 
@@ -86,11 +86,11 @@ export default defineConfig({
   limiterStore: undefined, // a store of config/limiter.ts, the default one if unset
   login: {
     accountField: 'email',
-    rateLimit: true, // false keeps only the device counter
+    rateLimit: true, // false keeps only the device counter, if set
     maxAttemptsPerIp: 10, // false turns a counter off
     maxAttemptsPerAccountAndIp: 5,
     maxAttemptsPerAccount: false, // off: it would let a third party lock the owner out
-    maxAttemptsPerDevice: 10,
+    maxAttemptsPerDevice: false, // e.g. 10, with the browser client
     windowDuration: '15 mins',
     blockDuration: '30 mins',
   },
@@ -100,7 +100,7 @@ export default defineConfig({
     refreshDisposableDomains: false, // also download the latest list at boot
     maxSignupsPerIp: 3,
     windowDuration: '1 hour',
-    maxSignupsPerDevice: 3,
+    maxSignupsPerDevice: false, // e.g. 3, with the browser client
     deviceWindowDuration: '24 hours',
     blockDuration: '1 hour',
   },

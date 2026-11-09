@@ -137,10 +137,15 @@ test.group('Provider', () => {
       'login',
       'block',
       'account-ip',
-      'jane@example.com',
+      sentinel.keyPart('jane@example.com'),
       '203.0.113.7'
     )
-    const accountKey = sentinel.limiterKey('login', 'block', 'account', 'jane@example.com')
+    const accountKey = sentinel.limiterKey(
+      'login',
+      'block',
+      'account',
+      sentinel.keyPart('jane@example.com')
+    )
     await perIp.consume(ipKey)
     await overall.consume(accountKey)
 

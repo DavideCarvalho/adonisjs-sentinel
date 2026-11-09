@@ -31,7 +31,7 @@ export async function protectSignup(sentinel: Sentinel, ctx: HttpContext, next: 
   if (deviceOptions && fsid) {
     counters.push({
       options: deviceOptions,
-      key: sentinel.limiterKey('signup', mode, 'device', fsid),
+      key: sentinel.limiterKey('signup', mode, 'device', sentinel.keyPart(fsid)),
       message: 'Too many signups from this device',
       details: { limit: 'device', fsid },
     })

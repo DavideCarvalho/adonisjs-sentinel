@@ -122,6 +122,16 @@ export class Sentinel {
   }
 
   /**
+   * Limiter key part of a value sent by the client (account, fsid): its
+   * SHA-256, so a key has a bounded length whatever the input. A raw 900 KB
+   * email would otherwise be stored as is, and break stores with a key
+   * column of 255 characters (database store on Postgres).
+   */
+  keyPart(value: string): string {
+    return createHash('sha256').update(value).digest('hex')
+  }
+
+  /**
    * Rate limit identity of an IP address. IPv4-mapped addresses count as
    * IPv4, and IPv6 addresses per /64: a single host usually gets a whole
    * /64, it could rotate addresses at every attempt otherwise.
