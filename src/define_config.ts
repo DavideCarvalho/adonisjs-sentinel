@@ -35,6 +35,11 @@ const DEFAULTS: SentinelConfig = {
     maxAgeMs: 60_000,
     blockAiAgents: false,
   },
+  beacon: {
+    maxPerIp: 60,
+    windowDuration: '1 min',
+    blockDuration: '10 mins',
+  },
   logging: {
     enabled: true,
     account: 'hash',
@@ -57,6 +62,7 @@ export function defineConfig(config: SentinelConfigInput = {}): SentinelConfig {
     login: { ...DEFAULTS.login, ...config.login },
     signup: { ...DEFAULTS.signup, ...config.signup },
     fingerprint: { ...DEFAULTS.fingerprint, ...config.fingerprint },
+    beacon: { ...DEFAULTS.beacon, ...config.beacon },
     logging: { ...DEFAULTS.logging, ...config.logging },
     weights: { ...DEFAULTS.weights, ...config.weights },
   }

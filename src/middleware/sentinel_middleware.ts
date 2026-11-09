@@ -17,7 +17,7 @@ const ROUTES: SentinelRoute[] = ['login', 'signup', 'beacon']
  *
  * - `middleware.sentinel('login')`: brute force and credential stuffing
  * - `middleware.sentinel('signup')`: disposable emails and fake accounts
- * - `middleware.sentinel('beacon')`: one browser verdict per page load, never blocks
+ * - `middleware.sentinel('beacon')`: one browser verdict per page load, only rate limited per IP
  * - `middleware.sentinel()`: browser token only, for any sensitive route
  */
 @inject()

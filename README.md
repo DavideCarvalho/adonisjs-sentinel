@@ -111,6 +111,11 @@ export default defineConfig({
     maxAgeMs: 60_000,
     blockAiAgents: false,
   },
+  beacon: {
+    maxPerIp: 60, // per minute, see Beacon
+    windowDuration: '1 min',
+    blockDuration: '10 mins',
+  },
   logging: {
     enabled: true,
     account: 'hash', // or 'plain', or false
@@ -309,7 +314,20 @@ router.post('/_sentinel', () => {}).use(middleware.sentinel('beacon'))
 sentinel.beacon('/_sentinel')
 ```
 
-The beacon never blocks, whatever the mode (an error would be flashed to the session of a real visitor): it answers `204` and logs one `info` line, `[Sentinel] BEACON clean`, `flagged hasUTCTimezone`, `bot hasWebdriver hasCDP` or `invalid E_FP_TOKEN_MISSING`, with the page, the `fsid`, the matched rules and their [evidence](#logging) when enabled. The client sends the `XSRF-TOKEN` cookie of AdonisJS as `X-XSRF-TOKEN`, so Shield accepts it. Page views without a beacon come from clients that do not run JavaScript, most scripts and crawlers.
+The browser check never blocks the beacon, whatever the mode (an error would be flashed to the session of a real visitor): it answers `204` and logs one `info` line, `[Sentinel] BEACON clean`, `flagged hasUTCTimezone`, `bot hasWebdriver hasCDP` or `invalid E_FP_TOKEN_MISSING`, with the page, the `fsid`, the matched rules and their [evidence](#logging) when enabled. The client sends the `XSRF-TOKEN` cookie of AdonisJS as `X-XSRF-TOKEN`, so Shield accepts it. Page views without a beacon come from clients that do not run JavaScript, most scripts and crawlers.
+
+The route is public, so it is rate limited per IP (IPv6 per /64): 60 beacons per minute by default, far above one per page load, with room for visitors behind a NAT. Above the limit, `count` mode logs `[Sentinel] COUNT beacon E_TOO_MANY_ATTEMPTS (would have blocked)` instead of the verdict line, and `block` mode answers a bare `429` with `Retry-After` before reading the token: no decryption, no nonce written, nothing flashed. The rule has its own `mode`, so the beacon can stay in `count` while login is in `block`:
+
+```ts
+beacon: {
+  mode: 'count', // the global mode otherwise
+  maxPerIp: 60, // false turns the limit off
+  windowDuration: '1 min',
+  blockDuration: '10 mins',
+},
+```
+
+A rate limit at your proxy (nginx `limit_req`, Envoy `local_ratelimit`) is cheaper still, since the request never reaches Node, but Sentinel does not see it: keep both if the route gets flooded.
 
 Use the beacon for observation only, like count mode: its verdicts are indicative, not proof. `clean` does not mean human, because a stealth browser can hide these signals and the payload can be forged, since the key ships in the browser. Do not grant access or trust based on a beacon verdict.
 

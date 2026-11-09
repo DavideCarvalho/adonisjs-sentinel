@@ -111,6 +111,80 @@ test.group('Beacon', () => {
     assert.lengthOf(logs, 0)
   })
 
+  test('a flood in count mode: one match line instead of the verdict', async ({ assert }) => {
+    const sentinel = createSentinel({
+      mode: 'count',
+      fingerprint: { enabled: true, encryptionKey: KEY },
+      beacon: { maxPerIp: 2 },
+    })
+    const send = async () => {
+      const ctx = createContext({
+        body: { page: '/' },
+        headers: { 'user-agent': USER_AGENT, 'x-fp-token': await fingerprintToken() },
+      })
+      const logs = captureLogs(ctx)
+      await run(protect(sentinel, 'beacon'), ctx)
+      return { ctx, logs }
+    }
+    await send()
+    await send()
+    const { ctx, logs } = await send()
+
+    assert.equal(ctx.response.getStatus(), 204)
+    assert.lengthOf(logs, 1)
+    assert.equal(logs[0].level, 'info')
+    assert.equal(
+      logs[0].message,
+      '[Sentinel] COUNT beacon E_TOO_MANY_ATTEMPTS (would have blocked)'
+    )
+    assert.containSubset(logs[0].fields.sentinel, { rule: 'beacon', limit: 'ip', mode: 'count' })
+    // The verdict is still computed for the app
+    assert.exists(ctx.sentinel!.fingerprint)
+  })
+
+  test('a flood in block mode: a bare 429 before the token is read', async ({ assert }) => {
+    const sentinel = createSentinel({
+      fingerprint: { enabled: true, encryptionKey: KEY },
+      beacon: { mode: 'block', maxPerIp: 1 },
+    })
+    const token = await fingerprintToken()
+    const send = async (ip = '203.0.113.7') => {
+      const ctx = createContext({
+        ip,
+        body: { page: '/' },
+        headers: { 'user-agent': USER_AGENT, 'x-fp-token': token },
+      })
+      const logs = captureLogs(ctx)
+      await run(protect(sentinel, 'beacon'), ctx)
+      return { ctx, logs }
+    }
+    await send()
+    // Same token again: a replay if it were read
+    const { ctx, logs } = await send()
+
+    assert.equal(ctx.response.getStatus(), 429)
+    assert.isAbove(Number(ctx.response.getHeader('Retry-After')), 0)
+    assert.isUndefined(ctx.sentinel!.fingerprint)
+    assert.isUndefined(ctx.sentinel!.matches.find((m) => m.rule === 'fingerprint'))
+    assert.lengthOf(logs, 1)
+    assert.equal(logs[0].level, 'warn')
+    assert.equal(logs[0].message, '[Sentinel] BLOCK beacon E_TOO_MANY_ATTEMPTS')
+
+    // Other IPs are not affected
+    const other = await send('198.51.100.1')
+    assert.equal(other.ctx.response.getStatus(), 204)
+  })
+
+  test('the beacon counter can be turned off', async ({ assert }) => {
+    for (let i = 0; i < 3; i++) {
+      const { ctx } = await beacon(
+        { beacon: { mode: 'block', maxPerIp: false } },
+        await fingerprintToken()
+      )
+      assert.equal(ctx.response.getStatus(), 204)
+    }
+  })
+
   test('readCookie reads the XSRF token of AdonisJS', ({ assert }) => {
     const cookies = 'theme=dark; XSRF-TOKEN=abc%3D%3D.def; other=1'
     assert.equal(readCookie(cookies, 'XSRF-TOKEN'), 'abc==.def')

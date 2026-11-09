@@ -188,6 +188,21 @@ export class Sentinel {
   }
 
   /**
+   * Options of the beacon counter, undefined when it is turned off.
+   */
+  beaconLimits(): LimiterConsumptionOptions | undefined {
+    const config = this.config.beacon
+    if (config.maxPerIp === false) {
+      return undefined
+    }
+    return {
+      requests: config.maxPerIp,
+      duration: config.windowDuration,
+      blockDuration: config.blockDuration,
+    }
+  }
+
+  /**
    * Points the request costs on the login and signup counters: the highest
    * weight of the rules that matched in `count` mode, 1 otherwise. Always 1
    * when the counter itself is in `count` mode: it blocks nobody, so a weight
@@ -435,7 +450,12 @@ export class Sentinel {
    * Consumes `amount` points. When the limit is reached, enforces the rule
    * with a 429 error.
    */
-  async consume(ctx: HttpContext, rule: 'login' | 'signup', counter: Counter, amount = 1) {
+  async consume(
+    ctx: HttpContext,
+    rule: 'login' | 'signup' | 'beacon',
+    counter: Counter,
+    amount = 1
+  ) {
     try {
       await this.limiter(counter.options).consume(counter.key, amount)
     } catch (error) {

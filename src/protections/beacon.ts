@@ -1,4 +1,5 @@
 import type { HttpContext } from '@adonisjs/core/http'
+import { E_TOO_MANY_ATTEMPTS } from '../errors.js'
 import type { Sentinel } from '../sentinel.js'
 
 /**
@@ -14,15 +15,48 @@ function pageOf(input: unknown): string | undefined {
 /**
  * Beacon route: the browser client posts one token per page load, so every
  * visitor that runs JavaScript gets a verdict, not only logins and signups.
- * Nothing is ever enforced (an error would be flashed to the session of a
- * real visitor): one verdict line is logged and the answer is a 204.
+ *
+ * The browser check never blocks here: one verdict line is logged and the
+ * answer is a 204. Only the rate limit per IP can reject a beacon, and it
+ * answers a bare 429 instead of throwing, so nothing is flashed to the
+ * session of a real visitor behind a busy NAT.
  */
 export async function protectBeacon(sentinel: Sentinel, ctx: HttpContext) {
-  const state = sentinel.state(ctx)
-  state.observeOnly = true
+  if (!sentinel.config.fingerprint.enabled) {
+    return ctx.response.noContent()
+  }
+
+  // Before the token is read: a blocked flood costs no decryption and no
+  // nonce write
+  const options = sentinel.beaconLimits()
+  if (options) {
+    try {
+      await sentinel.consume(ctx, 'beacon', {
+        options,
+        key: sentinel.limiterKey(
+          'beacon',
+          sentinel.modeFor('beacon'),
+          'ip',
+          sentinel.ipIdentity(ctx.request.ip())
+        ),
+        message: 'Too many beacons from this IP address',
+        details: { limit: 'ip' },
+      })
+    } catch (error) {
+      if (!(error instanceof E_TOO_MANY_ATTEMPTS)) {
+        throw error
+      }
+      ctx.response.header('Retry-After', String(error.retryAfter))
+      return ctx.response.status(429)
+    }
+  }
+  // Flood let through in count mode: already logged as a match
+  const flooding = sentinel.state(ctx).matches.some((match) => match.rule === 'beacon')
+
+  sentinel.state(ctx).observeOnly = true
   await sentinel.check(ctx)
 
-  if (sentinel.config.fingerprint.enabled) {
+  if (!flooding) {
     sentinel.logBeacon(ctx, pageOf(ctx.request.input('page')))
   }
   ctx.response.noContent()

@@ -19,7 +19,7 @@ export type SentinelRoute = 'login' | 'signup' | 'beacon'
 /**
  * Config sections that can reject a request.
  */
-export type SentinelRule = 'login' | 'signup' | 'fingerprint'
+export type SentinelRule = 'login' | 'signup' | 'fingerprint' | 'beacon'
 
 /**
  * Resolved configuration, see `defineConfig` for the defaults.
@@ -123,6 +123,23 @@ export interface SentinelConfig {
      * only reported by default. @default false
      */
     blockAiAgents: boolean
+  }
+  /**
+   * Rate limit of the beacon route, per IP address (IPv6 per /64): one
+   * beacon per page load, so a client far above it is flooding the route.
+   * In `count` mode a flood is logged as a match and the verdict line is
+   * skipped. In `block` mode the beacon answers 429 before reading the
+   * token: no decryption, no nonce written.
+   */
+  beacon: {
+    /** Overrides the global mode. */
+    mode?: SentinelMode
+    /** Beacons per IP address. `false` turns the counter off. @default 60 */
+    maxPerIp: number | false
+    /** @default '1 min' */
+    windowDuration: string | number
+    /** @default '10 mins' */
+    blockDuration: string | number
   }
   /**
    * Structured logs of every match (JSON with the pino logger of AdonisJS,
@@ -244,8 +261,9 @@ export interface SentinelRequestState {
   /** The shared checks already ran (several Sentinel middleware on a route). */
   checked: boolean
   /**
-   * Nothing is enforced nor logged as a match: the beacon writes a single
-   * verdict line instead, and never answers with an error.
+   * Browser check of the beacon: nothing is enforced nor logged as a
+   * match, the beacon writes a single verdict line instead. Only its own
+   * rate limit can reject it.
    */
   observeOnly?: boolean
 }
