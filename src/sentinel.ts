@@ -449,6 +449,10 @@ export class Sentinel {
   /**
    * Consumes `amount` points. When the limit is reached, enforces the rule
    * with a 429 error.
+   *
+   * In `count` mode, the "limit:exceeded" event of @adonisjs/limiter is
+   * flagged `dryRun: true`: the request goes through, so the listeners of
+   * the app must not count it as a block.
    */
   async consume(
     ctx: HttpContext,
@@ -457,7 +461,9 @@ export class Sentinel {
     amount = 1
   ) {
     try {
-      await this.limiter(counter.options).consume(counter.key, amount)
+      await this.limiter(counter.options).consume(counter.key, amount, {
+        dryRun: this.modeFor(rule) === 'count',
+      })
     } catch (error) {
       if (!(error instanceof limiterErrors.E_TOO_MANY_REQUESTS)) {
         throw error
@@ -507,21 +513,20 @@ export class Sentinel {
   /**
    * Records a token nonce. False when it was already used: the nonce is
    * kept as long as its token could pass the age check.
+   *
+   * `increment()` and not `consume()`: a replayed token is not a rate
+   * limit, so it must not emit the "limit:exceeded" event of the app.
+   * The increment is atomic, the second use reads 2.
    */
   protected async claimNonce(mode: SentinelMode, nonce: string): Promise<boolean> {
     const options = {
       requests: 1,
       duration: Math.ceil((this.config.fingerprint.maxAgeMs + CLOCK_SKEW_MS) / 1000),
     }
-    try {
-      await this.limiter(options).consume(this.limiterKey('fingerprint', mode, 'nonce', nonce))
-      return true
-    } catch (error) {
-      if (error instanceof limiterErrors.E_TOO_MANY_REQUESTS) {
-        return false
-      }
-      throw error
-    }
+    const response = await this.limiter(options).increment(
+      this.limiterKey('fingerprint', mode, 'nonce', nonce)
+    )
+    return response.consumed <= 1
   }
 
   protected async checkFingerprint(ctx: HttpContext) {

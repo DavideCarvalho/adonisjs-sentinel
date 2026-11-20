@@ -18,11 +18,18 @@ export const KEY = 'test-fingerprint-key'
 /**
  * Sentinel on an in-memory limiter.
  */
-export function createSentinel(config: SentinelConfigInput = {}, logKey?: string) {
-  const limiter = new LimiterManager({
-    default: 'memory',
-    stores: { memory: stores.memory({}) },
-  })
+export function createSentinel(
+  config: SentinelConfigInput = {},
+  logKey?: string,
+  emitter?: { emit(event: string, data: unknown): unknown }
+) {
+  const limiter = new LimiterManager(
+    {
+      default: 'memory',
+      stores: { memory: stores.memory({}) },
+    },
+    emitter as any
+  )
   const logger = new LoggerFactory().merge({ enabled: false }).create()
 
   return new Sentinel(defineConfig(config), limiter, logger, logKey)

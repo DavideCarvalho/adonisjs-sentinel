@@ -181,6 +181,22 @@ test.group('Browser fingerprint', () => {
     assert.isTrue(fresh.error)
   })
 
+  test('a replayed token does not emit limit:exceeded', async ({ assert }) => {
+    const events: unknown[] = []
+    const sentinel = createSentinel(
+      { fingerprint: { enabled: true, encryptionKey: KEY } },
+      undefined,
+      { emit: (_name: string, data: unknown) => events.push(data) }
+    )
+    const token = await fingerprintToken()
+
+    await check(sentinel, createContext({ headers: { 'x-fp-token': token } }))
+    const replay = await check(sentinel, createContext({ headers: { 'x-fp-token': token } }))
+
+    assert.equal(replay.error.reason, 'E_FP_TOKEN_REPLAYED')
+    assert.lengthOf(events, 0)
+  })
+
   test('runs the rules of FPScanner on the server', async ({ assert }) => {
     const cases: [TokenInput['signals'], string][] = [
       [(s) => (s.automation.webdriver = true), 'hasWebdriver'],

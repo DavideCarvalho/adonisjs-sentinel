@@ -50,7 +50,7 @@
   },
   "peerDependencies": {
     "@adonisjs/core": "^7.0.1",
-    "@adonisjs/limiter": "^3.0.1",
+    "@adonisjs/limiter": "^3.1.0",
     "@vinejs/vine": "^4.0.0"
   },
   "peerDependenciesMeta": {
@@ -101,7 +101,7 @@
     "@adonisjs/assembler": "^8.5.2",
     "@adonisjs/core": "^7.6.0",
     "@adonisjs/eslint-config": "^3.1.0",
-    "@adonisjs/limiter": "^3.0.1",
+    "@adonisjs/limiter": "^3.1.0",
     "@adonisjs/prettier-config": "^1.5.0",
     "@adonisjs/session": "^8.1.0",
     "@adonisjs/tsconfig": "^2.0.0",

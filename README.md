@@ -143,6 +143,24 @@ signup: { mode: 'block' }, // per rule
 
 In `count` mode, matches are logged (`[Sentinel] COUNT login E_TOO_MANY_ATTEMPTS (would have blocked)`) and the request goes on. Counters are kept per mode: switching from `count` to `block` starts from zero instead of blocking every IP that was only observed.
 
+### The `limit:exceeded` event
+
+`@adonisjs/limiter` (3.1+) emits `limit:exceeded` when a counter rejects a request, Sentinel's included. In `count` mode, the event is flagged `dryRun: true`: the request went through, so an alert or a metric must not count it as a block.
+
+```ts
+// start/events.ts
+import emitter from '@adonisjs/core/services/emitter'
+
+emitter.on('limit:exceeded', ({ key, dryRun }) => {
+  // Sentinel keys start with sentinel:<mode>:<rule>, like sentinel:block:login:ip:…
+  if (!dryRun) {
+    // a real 429
+  }
+})
+```
+
+A replayed browser token is not a rate limit and emits nothing: it is reported as `E_FP_TOKEN_REPLAYED`.
+
 ## Weights
 
 When the login or signup counters are in `block` and a rule such as the browser check is in `count`, a request let through by that rule is not free: it costs more points on the counters. A human keeps their 5 login attempts, a detected bot gets one.

@@ -231,6 +231,28 @@ test.group('Login', () => {
     assert.isTrue(await login(sentinel).run())
   })
 
+  test('emits limit:exceeded of @adonisjs/limiter, flagged dryRun in count mode', async ({
+    assert,
+  }) => {
+    for (const mode of ['block', 'count'] as const) {
+      const events: any[] = []
+      const emitter = { emit: (name: string, data: unknown) => events.push({ name, data }) }
+      const sentinel = createSentinel(
+        { mode, login: { maxAttemptsPerIp: 10, maxAttemptsPerAccountAndIp: 5 } },
+        undefined,
+        emitter
+      )
+      await fail(sentinel, 5)
+      assert.lengthOf(events, 0, mode)
+
+      await fail(sentinel, 1)
+      assert.lengthOf(events, 1, mode)
+      assert.equal(events[0].name, 'limit:exceeded')
+      assert.equal(events[0].data.dryRun, mode === 'count')
+      assert.match(events[0].data.key, new RegExp(`^sentinel:${mode}:login:`))
+    }
+  })
+
   test('limits failed logins per device when fingerprint is enabled', async ({ assert }) => {
     const sentinel = setup({
       login: { maxAttemptsPerDevice: 3 },
