@@ -300,6 +300,18 @@ To tell a false positive from a bot, `logging.evidence: true` adds the signal va
 
 Requests that only match `low` or `medium` rules are then logged too, as `info` with the event `flagged` (`[Sentinel] FLAGGED fingerprint hasUTCTimezone`): they are never enforced, but they are the first place to look for false positives. These values describe the device, so only those of the matched rules are logged, never the whole fingerprint, and the option is off by default.
 
+## Failure modes
+
+When the limiter store fails (Redis or the database down, a timeout), Sentinel counts in memory until it answers again, like the `insuranceLimiter` of rate-limiter-flexible. Login and signup stay protected, in `block` mode too, instead of answering a `500` or letting everyone through. A `warn` line is logged at most once a minute: `[Sentinel] the limiter store failed, counting in memory until it answers again`. The store is tried again on every request.
+
+During the outage:
+
+- the counters are kept per process: behind 3 replicas, a client gets 3 budgets;
+- they start from zero at both ends of the outage;
+- a browser token could be replayed once per process.
+
+Updates made after the response (points given back on success) never turn into a `500`: a failure is logged. The beacon goes on without its rate limit if even the memory fails. `sentinel:reset-limits` asks the store itself and fails when it is down: it runs in its own process, which cannot reach the memory of the server. With the `memory` store, there is nothing to fall back to.
+
 ## Unblocking someone
 
 ```sh

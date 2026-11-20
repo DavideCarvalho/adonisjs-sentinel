@@ -44,7 +44,10 @@ export async function protectBeacon(sentinel: Sentinel, ctx: HttpContext) {
       })
     } catch (error) {
       if (!(error instanceof E_TOO_MANY_ATTEMPTS)) {
-        throw error
+        // Even the memory fallback failed: the beacon only measures, so it
+        // goes on without its rate limit rather than answering a 500
+        sentinel.warnStoreFailure(error)
+        return ctx.response.noContent()
       }
       ctx.response.header('Retry-After', String(error.retryAfter))
       return ctx.response.status(429)

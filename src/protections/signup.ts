@@ -64,9 +64,9 @@ export async function protectSignup(sentinel: Sentinel, ctx: HttpContext, next: 
   })
   if (!success) {
     for (const counter of counters) {
-      await sentinel
-        .limiter(counter.options)
-        .decrement(counter.key, sentinel.amount(counter, weight))
+      await sentinel.afterResponse(() =>
+        sentinel.limiter(counter.options).decrement(counter.key, sentinel.amount(counter, weight))
+      )
     }
   }
 }

@@ -89,7 +89,8 @@ export default class SentinelResetLimits extends BaseCommand {
     for (const [options, key] of counters) {
       // Turned off counters have no key to delete
       if (options) {
-        const limiter = sentinel.limiter(options)
+        // No memory fallback: this process does not share the memory of the server
+        const limiter = sentinel.limiter(options, false)
         store = limiter.name
         if (await limiter.delete(key)) {
           deleted++

@@ -101,11 +101,11 @@ export async function protectLogin(sentinel: Sentinel, ctx: HttpContext, next: N
   if (success) {
     for (const counter of counters) {
       const limiter = sentinel.limiter(counter.options)
-      if (counter.onSuccess === 'delete') {
-        await limiter.delete(counter.key)
-      } else {
-        await limiter.decrement(counter.key, sentinel.amount(counter, weight))
-      }
+      await sentinel.afterResponse(() =>
+        counter.onSuccess === 'delete'
+          ? limiter.delete(counter.key)
+          : limiter.decrement(counter.key, sentinel.amount(counter, weight))
+      )
     }
   }
 }

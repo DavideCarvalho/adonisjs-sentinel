@@ -4,12 +4,14 @@ import type { Exception } from '@adonisjs/core/exceptions'
 import type { HttpContext } from '@adonisjs/core/http'
 import type { Logger } from '@adonisjs/core/logger'
 import type { Limiter } from '@adonisjs/limiter'
+import { LimiterManager, stores } from '@adonisjs/limiter'
 import type { LimiterConsumptionOptions } from '@adonisjs/limiter/types'
 import { errors as limiterErrors } from '@adonisjs/limiter'
 import { E_BOT_DETECTED, E_TOO_MANY_ATTEMPTS } from './errors.js'
 import { collectEvidence } from './evidence.js'
 import { detectBot, parseFingerprint } from './fingerprint.js'
 import { DisposableEmails } from './services/disposable_emails.js'
+import { FallbackLimiter, type SentinelLimiter } from './fallback_limiter.js'
 import type {
   SentinelConfig,
   SentinelMatch,
@@ -79,11 +81,21 @@ export interface Counter {
 const MAX_LOGGED_USER_AGENT = 256
 
 /**
+ * At most one "store unavailable" warning per minute: under attack, an
+ * outage would otherwise write one line per request.
+ */
+const STORE_WARNING_INTERVAL_MS = 60_000
+
+/**
  * Shared state and checks of the Sentinel middleware. Registered as a
  * singleton by the provider.
  */
 export class Sentinel {
   readonly disposableEmails: DisposableEmails
+
+  /** Memory store used while the configured one fails, created on first need. */
+  #fallbackManager?: LimiterManager<any>
+  #lastStoreWarning = 0
 
   constructor(
     readonly config: SentinelConfig,
@@ -232,12 +244,44 @@ export class Sentinel {
   }
 
   /**
-   * Limiter of the configured store.
+   * Limiter of the configured store. When the store fails, the operation
+   * runs on a memory store instead (see `FallbackLimiter`), unless
+   * `fallback` is false: `sentinel:reset-limits` runs in its own process,
+   * where clearing memory counters would only hide the failure.
    */
-  limiter(options: LimiterConsumptionOptions) {
-    return this.config.limiterStore
+  limiter(options: LimiterConsumptionOptions, fallback = true): SentinelLimiter {
+    const primary = this.config.limiterStore
       ? this.limiterManager.use(this.config.limiterStore, options)
       : this.limiterManager.use(options)
+    if (!fallback || primary.name === 'memory') {
+      return primary
+    }
+    return new FallbackLimiter(
+      primary,
+      () => this.fallbackManager().use(options),
+      (error) => this.warnStoreFailure(error)
+    )
+  }
+
+  protected fallbackManager(): LimiterManager<any> {
+    this.#fallbackManager ??= new LimiterManager(
+      { default: 'memory', stores: { memory: stores.memory({}) } },
+      // The "limit:exceeded" listeners of the app keep working
+      (this.limiterManager as { emitter?: any }).emitter
+    )
+    return this.#fallbackManager
+  }
+
+  warnStoreFailure(error: unknown) {
+    const now = Date.now()
+    if (now - this.#lastStoreWarning < STORE_WARNING_INTERVAL_MS) {
+      return
+    }
+    this.#lastStoreWarning = now
+    this.logger.warn(
+      { sentinel: { event: 'store_unavailable' }, err: error },
+      '[Sentinel] the limiter store failed, counting in memory until it answers again (counters per process)'
+    )
   }
 
   /**
@@ -468,6 +512,19 @@ export class Sentinel {
         ...counter.details,
         retryAfter,
       })
+    }
+  }
+
+  /**
+   * Runs a counter update made after the controller (points given back).
+   * The response is already decided: a failure of the store is logged,
+   * never turned into a 500 for a user who just logged in.
+   */
+  async afterResponse(operation: () => Promise<unknown>) {
+    try {
+      await operation()
+    } catch (error) {
+      this.warnStoreFailure(error)
     }
   }
 
