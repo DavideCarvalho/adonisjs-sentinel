@@ -26,16 +26,16 @@ test.group('defineConfig', () => {
   })
 
   test('merges partial sections with the defaults', ({ assert }) => {
-    const config = defineConfig({ login: { maxAttemptsPerIp: 50 } })
+    const config = defineConfig({ login: { maxAttemptsPerIp: 80 } })
 
-    assert.equal(config.login.maxAttemptsPerIp, 50)
+    assert.equal(config.login.maxAttemptsPerIp, 80)
     assert.equal(config.login.maxAttemptsPerAccountAndIp, 5)
     assert.equal(config.login.windowDuration, '15 mins')
   })
 
   test('does not share sections between configs', ({ assert }) => {
     defineConfig().login.maxAttemptsPerIp = 1
-    assert.equal(defineConfig().login.maxAttemptsPerIp, 10)
+    assert.equal(defineConfig().login.maxAttemptsPerIp, 50)
   })
 
   test('weights are integers of 1 or more', ({ assert }) => {

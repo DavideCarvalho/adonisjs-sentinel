@@ -11,7 +11,9 @@ const DEFAULTS: SentinelConfig = {
   login: {
     accountField: 'email',
     rateLimit: true,
-    maxAttemptsPerIp: 10,
+    // High: an IPv4 is often shared (mobile CGNAT, office NAT, VPN), and a
+    // neighbour's failures must not block a good password
+    maxAttemptsPerIp: 50,
     maxAttemptsPerAccountAndIp: 5,
     maxAttemptsPerAccount: false,
     maxAttemptsPerDevice: false,

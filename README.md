@@ -40,10 +40,12 @@ Points are reserved on every counter before the controller runs. Successful logi
 
 | Counter                             | Option                       | Default                                      |
 | ----------------------------------- | ---------------------------- | -------------------------------------------- |
-| Failed logins per IP                | `maxAttemptsPerIp`           | 10 per 15 min, then blocked 30 min           |
+| Failed logins per IP                | `maxAttemptsPerIp`           | 50 per 15 min, then blocked 30 min           |
 | Failed logins per account, per IP   | `maxAttemptsPerAccountAndIp` | 5 per 15 min, then blocked 30 min            |
 | Failed logins per account, every IP | `maxAttemptsPerAccount`      | Off (`false`)                                |
 | Failed logins per device            | `maxAttemptsPerDevice`       | Off (`false`), browser client only           |
+
+The IP counter covers every account together, so it stays high: behind a mobile CGNAT, an office NAT or a VPN, hundreds of users share one IPv4, and their failures would block a good password (the points are reserved before the controller checks it). It slows down one IP trying many accounts. IPv6 is counted per `/64`, one subscriber.
 
 The account counter is scoped to the IP: someone typing wrong passwords for `jane@example.com` blocks themselves, not Jane. So by default, a third party cannot lock the owner out.
 
@@ -87,7 +89,7 @@ export default defineConfig({
   login: {
     accountField: 'email',
     rateLimit: true, // false keeps only the device counter, if set
-    maxAttemptsPerIp: 10, // false turns a counter off
+    maxAttemptsPerIp: 50, // false turns a counter off
     maxAttemptsPerAccountAndIp: 5,
     maxAttemptsPerAccount: false, // off: it would let a third party lock the owner out
     maxAttemptsPerDevice: false, // e.g. 10, with the browser client

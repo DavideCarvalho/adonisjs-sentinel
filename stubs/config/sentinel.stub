@@ -20,7 +20,9 @@ const sentinelConfig = defineConfig({
    * counter off, rateLimit: false keeps only the device counter (if set).
    */
   login: {
-    maxAttemptsPerIp: 10,
+    // All accounts together. High because an IPv4 is often shared (mobile
+    // CGNAT, office NAT, VPN): failures of others must not block a good password
+    maxAttemptsPerIp: 50,
     // Per account and IP: a third party cannot lock the owner out
     maxAttemptsPerAccountAndIp: 5,
     // Per account from every IP, against attacks spread over many IPs. Off by

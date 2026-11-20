@@ -100,7 +100,8 @@ test.group('Provider', () => {
   }) => {
     const app = await createApp(fs.baseUrl)
     const sentinel = await app.container.make('sentinel')
-    const limiter = sentinel.limiter(sentinel.loginLimits('ip')!)
+    const options = sentinel.loginLimits('ip')!
+    const limiter = sentinel.limiter(options)
 
     const blocked = sentinel.limiterKey('login', 'block', 'ip', '203.0.113.7')
     const observed = sentinel.limiterKey('login', 'count', 'ip', '203.0.113.7')
@@ -116,13 +117,13 @@ test.group('Provider', () => {
     await command.exec()
     command.assertSucceeded()
 
-    assert.equal(await limiter.remaining(blocked), 10)
-    assert.equal(await limiter.remaining(observed), 10)
-    assert.equal(await limiter.remaining('app:other-limit'), 9)
+    assert.equal(await limiter.remaining(blocked), options.requests)
+    assert.equal(await limiter.remaining(observed), options.requests)
+    assert.equal(await limiter.remaining('app:other-limit'), options.requests - 1)
 
     const v6 = await ace.create(SentinelResetLimits, ['--ip', '2001:db8::ffff'])
     await v6.exec()
-    assert.equal(await limiter.remaining(ipv6), 10)
+    assert.equal(await limiter.remaining(ipv6), options.requests)
   })
 
   test('sentinel:reset-limits --account --ip also clears the account counter of that IP', async ({
