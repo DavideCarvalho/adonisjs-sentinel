@@ -111,6 +111,7 @@ export default defineConfig({
     encryptionKey: '',
     headerName: 'x-fp-token',
     maxAgeMs: 60_000,
+    clockSkewMs: 300_000, // browser clocks are often wrong: tolerated both ways
     blockAiAgents: false,
   },
   beacon: {
@@ -384,7 +385,7 @@ sentinel.installInertia(http, {
 })
 ```
 
-Once enabled, every request to a protected route without a valid token gets a `403`. Each token is accepted once (its nonce is kept in the limiter store) and expires after 60 seconds: the client builds a new one for every request.
+Once enabled, every request to a protected route without a valid token gets a `403`. Each token is accepted once (its nonce is kept in the limiter store) and expires after 60 seconds: the client builds a new one for every request. The age is read from the browser clock, so 5 minutes of error are tolerated both ways (`clockSkewMs`): a wrong clock must not lock a real user out, and the nonce, not the age, stops replays.
 
 The client collects the signals of [FPScanner](https://github.com/antoinevastel/fpscanner) once per page (a Worker, an iframe, WebGL, codecs... up to a few seconds, started by `createSentinel`), and only sends raw signals: the server runs the 21 rules of FPScanner and computes the `fsid`. On top of them, Sentinel compares the user agent of the token with the `User-Agent` header (a token generated in a browser and sent by a script is caught), flags payloads with most signals blanked, and reports AI agents.
 

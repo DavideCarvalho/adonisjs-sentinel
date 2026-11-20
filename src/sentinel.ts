@@ -74,11 +74,6 @@ export interface Counter {
 }
 
 /**
- * Tolerated clock skew between the browser and the server.
- */
-const CLOCK_SKEW_MS = 5000
-
-/**
  * Longest User-Agent written in the logs.
  */
 const MAX_LOGGED_USER_AGENT = 256
@@ -525,7 +520,8 @@ export class Sentinel {
 
   /**
    * Records a token nonce. False when it was already used: the nonce is
-   * kept as long as its token could pass the age check.
+   * kept as long as its token could pass the age check, from a clock
+   * `clockSkewMs` ahead to one `clockSkewMs` behind.
    *
    * `increment()` and not `consume()`: a replayed token is not a rate
    * limit, so it must not emit the "limit:exceeded" event of the app.
@@ -534,7 +530,9 @@ export class Sentinel {
   protected async claimNonce(mode: SentinelMode, nonce: string): Promise<boolean> {
     const options = {
       requests: 1,
-      duration: Math.ceil((this.config.fingerprint.maxAgeMs + CLOCK_SKEW_MS) / 1000),
+      duration: Math.ceil(
+        (this.config.fingerprint.maxAgeMs + 2 * this.config.fingerprint.clockSkewMs) / 1000
+      ),
     }
     const response = await this.limiter(options).increment(
       this.limiterKey('fingerprint', mode, 'nonce', nonce)
@@ -566,8 +564,10 @@ export class Sentinel {
       )
     }
 
+    // `time` comes from the browser clock: a wrong clock must not lock a
+    // real user out. Replays are stopped by the nonce, not by the age
     const ageMs = Date.now() - payload.time
-    if (ageMs > config.maxAgeMs || ageMs < -CLOCK_SKEW_MS) {
+    if (ageMs > config.maxAgeMs + config.clockSkewMs || ageMs < -config.clockSkewMs) {
       return this.enforce(
         ctx,
         'fingerprint',

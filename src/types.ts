@@ -125,6 +125,12 @@ export interface SentinelConfig {
     /** Token lifetime, against replays. @default 60000 */
     maxAgeMs: number
     /**
+     * Tolerated error of the browser clock, both ways: a token is accepted
+     * from `clockSkewMs` in the future to `maxAgeMs + clockSkewMs` old. The
+     * nonce is kept that long. @default 300000 (5 minutes)
+     */
+    clockSkewMs: number
+    /**
      * Also block pages driven by an AI agent (Claude in Chrome, Codex,
      * Comet, browser-use...). They may act for a real user, so they are
      * only reported by default. @default false

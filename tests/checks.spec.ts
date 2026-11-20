@@ -94,11 +94,11 @@ test.group('Browser fingerprint', () => {
       [{ 'x-fp-token': await fingerprintToken({}, 'another-key') }, 'E_FP_TOKEN_INVALID'],
       [{ 'x-fp-token': await fingerprintToken({ nonce: 'short' }) }, 'E_FP_TOKEN_INVALID'],
       [
-        { 'x-fp-token': await fingerprintToken({ time: Date.now() - 120_000 }) },
+        { 'x-fp-token': await fingerprintToken({ time: Date.now() - 10 * 60_000 }) },
         'E_FP_TOKEN_EXPIRED',
       ],
       [
-        { 'x-fp-token': await fingerprintToken({ time: Date.now() + 60_000 }) },
+        { 'x-fp-token': await fingerprintToken({ time: Date.now() + 10 * 60_000 }) },
         'E_FP_TOKEN_EXPIRED',
       ],
       [
@@ -195,6 +195,18 @@ test.group('Browser fingerprint', () => {
 
     assert.equal(replay.error.reason, 'E_FP_TOKEN_REPLAYED')
     assert.lengthOf(events, 0)
+  })
+
+  test('tolerates a browser clock a few minutes off, both ways', async ({ assert }) => {
+    const sentinel = withFingerprint()
+    for (const offset of [4 * 60_000, -4 * 60_000]) {
+      const token = await fingerprintToken({ time: Date.now() + offset })
+      const first = await check(sentinel, createContext({ headers: { 'x-fp-token': token } }))
+      const replay = await check(sentinel, createContext({ headers: { 'x-fp-token': token } }))
+
+      assert.isTrue(first.error, `clock ${offset / 60_000} min`)
+      assert.equal(replay.error.reason, 'E_FP_TOKEN_REPLAYED', 'the nonce still stops replays')
+    }
   })
 
   test('runs the rules of FPScanner on the server', async ({ assert }) => {

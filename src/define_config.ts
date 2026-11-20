@@ -38,6 +38,7 @@ const DEFAULTS: SentinelConfig = {
     encryptionKey: '',
     headerName: 'x-fp-token',
     maxAgeMs: 60_000,
+    clockSkewMs: 300_000,
     blockAiAgents: false,
   },
   beacon: {
