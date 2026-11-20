@@ -37,7 +37,7 @@ export async function configure(command: ConfigureCommand) {
     { name: 'sentinel', path: `${PACKAGE}/sentinel_middleware` },
   ])
 
-  await codemods.defineEnvVariables({ SENTINEL_MODE: 'block' })
+  await codemods.defineEnvVariables({ SENTINEL_MODE: 'count' })
   await codemods.defineEnvValidations({
     leadingComment: 'Variables for configuring @maximemrf/adonisjs-sentinel',
     variables: {
@@ -51,6 +51,6 @@ export async function configure(command: ConfigureCommand) {
   command.logger.log(`      router.post('/login', ...).use(middleware.sentinel('login'))`)
   command.logger.log(`      router.post('/signup', ...).use(middleware.sentinel('signup'))`)
   command.logger.log(
-    `  - Start with SENTINEL_MODE=count in production to measure false positives before blocking`
+    `  - Sentinel starts in count mode: it only logs. Set SENTINEL_MODE=block once the COUNT lines show no false positives`
   )
 }

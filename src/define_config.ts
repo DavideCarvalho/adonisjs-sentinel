@@ -7,7 +7,9 @@ import type { SentinelConfig, SentinelConfigInput } from './types.js'
 export const DEFAULT_FINGERPRINT_KEY = '__DEFAULT_FPSCANNER_KEY__'
 
 const DEFAULTS: SentinelConfig = {
-  mode: 'block',
+  // Logs what would have been blocked: switch to 'block' once the logs
+  // show no false positives
+  mode: 'count',
   login: {
     accountField: 'email',
     rateLimit: true,

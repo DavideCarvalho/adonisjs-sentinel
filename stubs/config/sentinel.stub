@@ -10,10 +10,10 @@ import { defineConfig } from '@maximemrf/adonisjs-sentinel'
  */
 const sentinelConfig = defineConfig({
   /**
-   * 'block' rejects, 'count' only logs what would have been blocked. Start
-   * with 'count' to measure false positives on real traffic.
+   * 'count' (the default) only logs what would have been blocked, 'block'
+   * rejects. Measure false positives on real traffic, then switch.
    */
-  mode: env.get('SENTINEL_MODE', 'block'),
+  mode: env.get('SENTINEL_MODE', 'count'),
 
   /**
    * Failed logins, counted before the password is hashed. false turns a

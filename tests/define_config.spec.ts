@@ -9,7 +9,7 @@ test.group('defineConfig', () => {
   test('works without any option, browser fingerprint off', ({ assert }) => {
     const config = defineConfig()
 
-    assert.equal(config.mode, 'block')
+    assert.equal(config.mode, 'count')
     assert.isFalse(config.fingerprint.enabled)
     assert.isTrue(config.signup.blockDisposableEmails)
     assert.isFalse(config.signup.refreshDisposableDomains)

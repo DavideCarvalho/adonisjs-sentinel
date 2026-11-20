@@ -32,7 +32,8 @@ export function createSentinel(
   )
   const logger = new LoggerFactory().merge({ enabled: false }).create()
 
-  return new Sentinel(defineConfig(config), limiter, logger, logKey)
+  // The tests enforce unless they ask for count, the default of apps
+  return new Sentinel(defineConfig({ mode: 'block', ...config }), limiter, logger, logKey)
 }
 
 export type LogEntry = { level: string; fields: any; message: string }

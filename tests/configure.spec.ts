@@ -71,7 +71,7 @@ test.group('Configure hook', () => {
 
     const config = await fs.contents('config/sentinel.ts')
     assert.include(config, "import { defineConfig } from '@maximemrf/adonisjs-sentinel'")
-    assert.include(config, "mode: env.get('SENTINEL_MODE', 'block')")
+    assert.include(config, "mode: env.get('SENTINEL_MODE', 'count')")
 
     const rcFile = await fs.contents('adonisrc.ts')
     assert.include(rcFile, "() => import('@maximemrf/adonisjs-sentinel/sentinel_provider')")
@@ -87,7 +87,7 @@ test.group('Configure hook', () => {
     const env = await fs.contents('start/env.ts')
     assert.include(env, "SENTINEL_MODE: Env.schema.enum.optional(['block', 'count'] as const)")
     assert.include(env, 'SENTINEL_FINGERPRINT_KEY: Env.schema.string.optional()')
-    assert.include(await fs.contents('.env'), 'SENTINEL_MODE=block')
+    assert.include(await fs.contents('.env'), 'SENTINEL_MODE=count')
   })
 
   test('stops when @adonisjs/limiter is not configured', async ({ assert, fs }) => {

@@ -8,7 +8,7 @@ Zero-config anti-abuse middleware for AdonisJS 7. Protects the two most attacked
 
 **What to expect.** Without the browser client, Sentinel is rate limiting done right: atomic (parallel bursts cannot slip through), IPv6 counted per `/64`, no account lockout by a third party, nothing to write in your controllers. You could build it with [`@adonisjs/limiter`](https://docs.adonisjs.com/guides/security/rate-limiting) yourself. Credential stuffing over residential proxies (one attempt per account, one IP per attempt) gets through any per-IP or per-account limit: telling bots apart takes the browser client. Its signals also weigh on the counters ([weighted rate limiting](#weights)): a suspicious client runs out of attempts sooner than a human.
 
-Every rule can run in `count` mode first: it logs what it would have blocked, so you measure false positives on real traffic before enforcing.
+Sentinel starts in `count` mode: it logs what it would have blocked, so you measure false positives on real traffic before enforcing with `block`.
 
 ## Installation
 
@@ -84,7 +84,7 @@ Every option is optional. The defaults:
 import { defineConfig } from '@maximemrf/adonisjs-sentinel'
 
 export default defineConfig({
-  mode: 'block', // or 'count'
+  mode: 'count', // the default, logs only. 'block' enforces
   limiterStore: undefined, // a store of config/limiter.ts, the default one if unset
   login: {
     accountField: 'email',
@@ -139,8 +139,8 @@ Every limit is keyed on `request.ip()`. Behind nginx, Cloudflare or a cloud load
 ## Count mode
 
 ```ts
-mode: 'count', // global
-signup: { mode: 'block' }, // per rule
+mode: 'block', // global, once the COUNT lines are clean
+signup: { mode: 'count' }, // per rule, to keep one rule observed
 ```
 
 In `count` mode, matches are logged (`[Sentinel] COUNT login E_TOO_MANY_ATTEMPTS (would have blocked)`) and the request goes on. Counters are kept per mode: switching from `count` to `block` starts from zero instead of blocking every IP that was only observed.
