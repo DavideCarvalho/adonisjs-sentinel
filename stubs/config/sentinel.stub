@@ -37,7 +37,8 @@ const sentinelConfig = defineConfig({
    */
   signup: {
     blockDisposableEmails: true,
-    maxSignupsPerIp: 3,
+    // Successful signups per IP. Not 1 or 2: an IPv4 is often shared (CGNAT, NAT)
+    maxSignupsPerIp: 10,
     windowDuration: '1 hour',
     blockDuration: '1 hour',
   },

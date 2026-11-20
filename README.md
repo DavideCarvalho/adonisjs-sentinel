@@ -66,7 +66,7 @@ login: {
 
 ### Signup
 
-Disposable emails get a `422`, and an IP can create 3 accounts per hour (then blocked 1 hour). Only successful signups count: a validation error gives the point back, like a failed login does (same success check, `signup.isSuccessful` to override it). With the browser client, `maxSignupsPerDevice` (with `deviceWindowDuration`) also limits signups per device. Off by default, like `maxAttemptsPerDevice`: the device id (`fsid`) is computed from browser signals, so devices of the same model share it and a third party could block them all, while a bot can change its own at will.
+Disposable emails get a `422`, and an IP can create 10 accounts per hour (then blocked 1 hour): not fewer, an IPv4 is often shared by many people. Only successful signups count: a validation error gives the point back, like a failed login does (same success check, `signup.isSuccessful` to override it). With the browser client, `maxSignupsPerDevice` (with `deviceWindowDuration`) also limits signups per device. Off by default, like `maxAttemptsPerDevice`: the device id (`fsid`) is computed from browser signals, so devices of the same model share it and a third party could block them all, while a bot can change its own at will.
 
 `blockDisposableEmails: false` lets disposable emails through, but each one costs 3 signups (`weights.disposableEmail`). You can also use the VineJS rule in your validators:
 
@@ -100,7 +100,7 @@ export default defineConfig({
     emailField: 'email',
     blockDisposableEmails: true,
     refreshDisposableDomains: false, // also download the latest list at boot
-    maxSignupsPerIp: 3,
+    maxSignupsPerIp: 10,
     windowDuration: '1 hour',
     maxSignupsPerDevice: false, // e.g. 3, with the browser client
     deviceWindowDuration: '24 hours',
