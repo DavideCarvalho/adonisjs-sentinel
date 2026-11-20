@@ -16,6 +16,12 @@ const sentinelConfig = defineConfig({
   mode: env.get('SENTINEL_MODE', 'count'),
 
   /**
+   * Requests left alone (monitoring, end-to-end tests, a known NAT). Only
+   * trust what a client cannot forge, like a secret header:
+   * skip: (ctx) => ctx.request.header('x-monitoring') === env.get('MONITORING_SECRET'),
+   */
+
+  /**
    * Failed logins, counted before the password is hashed. false turns a
    * counter off, rateLimit: false keeps only the device counter (if set).
    */

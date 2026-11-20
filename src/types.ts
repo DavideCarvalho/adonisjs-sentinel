@@ -25,10 +25,17 @@ export type SentinelRule = 'login' | 'signup' | 'fingerprint' | 'beacon'
  * Resolved configuration, see `defineConfig` for the defaults.
  */
 export interface SentinelConfig {
-  /** Default mode for every rule. @default 'block' */
+  /** Default mode for every rule. @default 'count' */
   mode: SentinelMode
   /** Limiter store of `config/limiter.ts`. @default the default store */
   limiterStore?: string
+  /**
+   * Requests Sentinel leaves alone: no check, no counter, no log. For your
+   * monitoring, the end-to-end tests of your app or a known NAT. Only trust
+   * what a client cannot forge: a secret header, or an IP read behind a
+   * configured `trustProxy`.
+   */
+  skip?: (ctx: HttpContext) => boolean | Promise<boolean>
   login: {
     /** Overrides the global mode. */
     mode?: SentinelMode
@@ -39,7 +46,7 @@ export interface SentinelConfig {
      * and only use the device counter of the browser check. @default true
      */
     rateLimit: boolean
-    /** Failed logins per IP address. `false` turns the counter off. @default 10 */
+    /** Failed logins per IP address, every account together. `false` turns the counter off. @default 50 */
     maxAttemptsPerIp: number | false
     /**
      * Failed logins per account from one IP address. Scoped to the IP, so a
@@ -53,7 +60,7 @@ export interface SentinelConfig {
      * it on (50 for example). @default false
      */
     maxAttemptsPerAccount: number | false
-    /** Failed logins per browser fingerprint, when fingerprint is enabled. @default 10 */
+    /** Failed logins per browser fingerprint, when fingerprint is enabled. @default false */
     maxAttemptsPerDevice: number | false
     /** @default '15 mins' */
     windowDuration: string | number
@@ -196,8 +203,9 @@ export interface SentinelConfig {
 export type SentinelConfigInput = {
   mode?: SentinelMode
   limiterStore?: string
+  skip?: SentinelConfig['skip']
 } & {
-  [Section in Exclude<keyof SentinelConfig, 'mode' | 'limiterStore'>]?: Partial<
+  [Section in Exclude<keyof SentinelConfig, 'mode' | 'limiterStore' | 'skip'>]?: Partial<
     SentinelConfig[Section]
   >
 }
@@ -260,6 +268,8 @@ export interface SentinelRequestState {
   }
   /** The shared checks already ran (several Sentinel middleware on a route). */
   checked: boolean
+  /** Result of the `skip` hook, asked once per request. */
+  skipped?: boolean
   /**
    * Browser check of the beacon: nothing is enforced nor logged as a
    * match, the beacon writes a single verdict line instead. Only its own

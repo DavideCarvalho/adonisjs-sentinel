@@ -136,6 +136,18 @@ export default defineConfig({
 
 Every limit is keyed on `request.ip()`. Behind nginx, Cloudflare or a cloud load balancer, configure [`trustProxy`](https://docs.adonisjs.com/guides/basics/request#trusting-proxy-servers) in `config/app.ts`, or every visitor shares the IP of the proxy and gets blocked together.
 
+## Skipping requests
+
+`skip` leaves a request alone: no browser check, no counter, no log. For your monitoring, the end-to-end tests of your app, or a known NAT:
+
+```ts
+skip: (ctx) =>
+  ctx.request.header('x-monitoring') === env.get('MONITORING_SECRET') ||
+  ctx.request.ip() === '198.51.100.10', // the office, behind a configured trustProxy
+```
+
+It is asked once per request, may be async, and `ctx.sentinel.skipped` tells it went through. **It opens the route to whatever it accepts**: only trust what a client cannot forge. A `User-Agent` or a header without a secret is sent by any bot, and `ctx.request.ip()` comes from `X-Forwarded-For` when `trustProxy` trusts every hop. If the hook throws, the error is not caught: the request fails instead of going through unprotected.
+
 ## Count mode
 
 ```ts

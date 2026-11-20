@@ -64,6 +64,7 @@ export function defineConfig(config: SentinelConfigInput = {}): SentinelConfig {
   const resolved: SentinelConfig = {
     mode: config.mode ?? DEFAULTS.mode,
     limiterStore: config.limiterStore,
+    skip: config.skip,
     login: { ...DEFAULTS.login, ...config.login },
     signup: { ...DEFAULTS.signup, ...config.signup },
     fingerprint: { ...DEFAULTS.fingerprint, ...config.fingerprint },

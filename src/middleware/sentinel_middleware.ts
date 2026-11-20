@@ -31,6 +31,11 @@ export default class SentinelMiddleware {
       )
     }
 
+    if (await this.sentinel.isSkipped(ctx)) {
+      // The beacon answers nothing else, so a skipped one only gets its 204
+      return route === 'beacon' ? ctx.response.noContent() : next()
+    }
+
     // Before the shared checks: the beacon turns enforcement off for the request
     if (route === 'beacon') {
       return protectBeacon(this.sentinel, ctx)

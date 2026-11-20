@@ -497,6 +497,19 @@ export class Sentinel {
   }
 
   /**
+   * The `skip` hook of the config, asked once per request even when
+   * several Sentinel middleware protect the route. An error of the hook
+   * is not caught: letting the request through would open the route.
+   */
+  async isSkipped(ctx: HttpContext): Promise<boolean> {
+    const state = this.state(ctx)
+    if (state.skipped === undefined) {
+      state.skipped = this.config.skip ? (await this.config.skip(ctx)) === true : false
+    }
+    return state.skipped
+  }
+
+  /**
    * Checks shared by every Sentinel middleware (the browser token). Runs
    * once per request.
    */
