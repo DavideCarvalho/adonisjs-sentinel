@@ -164,7 +164,96 @@ test.group('Provider', () => {
     assert.equal(await overall.remaining(accountKey), 50)
   })
 
-  test('sentinel:reset-limits requires an IP or an account', async ({ fs }) => {
+  test('sentinel:reset-limits --account alone fails when accounts are only counted per IP', async ({
+    assert,
+    fs,
+  }) => {
+    const app = await createApp(fs.baseUrl)
+    const sentinel = await app.container.make('sentinel')
+    const perIp = sentinel.limiter(sentinel.loginLimits('accountAndIp')!)
+    const key = sentinel.limiterKey(
+      'login',
+      'block',
+      'account-ip',
+      sentinel.keyPart('jane@example.com'),
+      '203.0.113.7'
+    )
+    await perIp.consume(key)
+
+    const ace = await app.container.make('ace')
+    ace.ui.switchMode('raw')
+    const command = await ace.create(SentinelResetLimits, ['--account', 'jane@example.com'])
+    await command.exec()
+
+    command.assertFailed()
+    command.assertLogMatches(/pass the IP too/)
+    assert.equal(await perIp.remaining(key), 4)
+  })
+
+  test('sentinel:reset-limits --account alone clears the overall account counter', async ({
+    assert,
+    fs,
+  }) => {
+    const app = await createApp(fs.baseUrl, { login: { maxAttemptsPerAccount: 50 } })
+    const sentinel = await app.container.make('sentinel')
+    const overall = sentinel.limiter(sentinel.loginLimits('account')!)
+    const key = sentinel.limiterKey(
+      'login',
+      'block',
+      'account',
+      sentinel.keyPart('jane@example.com')
+    )
+    await overall.consume(key)
+
+    const ace = await app.container.make('ace')
+    ace.ui.switchMode('raw')
+    const command = await ace.create(SentinelResetLimits, ['--account', 'jane@example.com'])
+    await command.exec()
+
+    command.assertSucceeded()
+    command.assertLogMatches(/1 Sentinel counter\(s\) cleared/)
+    assert.equal(await overall.remaining(key), 50)
+  })
+
+  test('sentinel:reset-limits --fsid clears the device counters of login and signup', async ({
+    assert,
+    fs,
+  }) => {
+    const app = await createApp(fs.baseUrl, {
+      login: { maxAttemptsPerDevice: 20 },
+      signup: { maxSignupsPerDevice: 3 },
+    })
+    const sentinel = await app.container.make('sentinel')
+    const login = sentinel.limiter(sentinel.loginLimits('device')!)
+    const signup = sentinel.limiter(sentinel.signupLimits('device')!)
+    const loginKey = sentinel.limiterKey('login', 'block', 'device', sentinel.keyPart('fsid-123'))
+    const signupKey = sentinel.limiterKey('signup', 'count', 'device', sentinel.keyPart('fsid-123'))
+    await login.consume(loginKey)
+    await signup.consume(signupKey)
+
+    const ace = await app.container.make('ace')
+    ace.ui.switchMode('raw')
+    const command = await ace.create(SentinelResetLimits, ['--fsid', 'fsid-123'])
+    await command.exec()
+
+    command.assertSucceeded()
+    assert.equal(await login.remaining(loginKey), 20)
+    assert.equal(await signup.remaining(signupKey), 3)
+  })
+
+  test('sentinel:reset-limits warns instead of announcing a success', async ({ fs }) => {
+    const app = await createApp(fs.baseUrl)
+    const ace = await app.container.make('ace')
+    ace.ui.switchMode('raw')
+
+    const command = await ace.create(SentinelResetLimits, ['--ip', '198.51.100.1'])
+    await command.exec()
+
+    command.assertLogMatches(/memory store lives in the process of the server/)
+    command.assertLogMatches(/No Sentinel counter found for 198\.51\.100\.1/)
+  })
+
+  test('sentinel:reset-limits requires an IP, an account or a device', async ({ fs }) => {
     const app = await createApp(fs.baseUrl)
     const ace = await app.container.make('ace')
     ace.ui.switchMode('raw')

@@ -26,17 +26,34 @@ export default class SentinelResetLimits extends BaseCommand {
   })
   declare account?: string
 
+  @flags.string({
+    description: 'Device to unblock (login and signup), the fsid of the logs',
+  })
+  declare fsid?: string
+
   async run() {
-    if (!this.ip && !this.account) {
-      this.logger.error('Pass --ip and/or --account')
+    if (!this.ip && !this.account && !this.fsid) {
+      this.logger.error('Pass --ip, --account and/or --fsid')
       this.exitCode = 1
       return
     }
 
     const sentinel = await this.app.container.make('sentinel')
+
+    // With the default config, an account is only counted per IP: alone,
+    // --account would have nothing to delete and the 429 would stay
+    if (this.account && !this.ip && !sentinel.loginLimits('account')) {
+      this.logger.error(
+        'Accounts are only counted per IP (login.maxAttemptsPerAccount is off): pass the IP too, --account <account> --ip <ip>'
+      )
+      this.exitCode = 1
+      return
+    }
+
     const counters: [LimiterConsumptionOptions | undefined, string][] = []
     const ip = this.ip ? sentinel.ipIdentity(this.ip) : undefined
     const account = this.account?.trim().toLowerCase()
+    const fsid = this.fsid?.trim()
     for (const mode of MODES) {
       if (ip) {
         counters.push([sentinel.loginLimits('ip'), sentinel.limiterKey('login', mode, 'ip', ip)])
@@ -55,17 +72,41 @@ export default class SentinelResetLimits extends BaseCommand {
           sentinel.limiterKey('login', mode, 'account-ip', sentinel.keyPart(account), ip),
         ])
       }
-    }
-
-    for (const [options, key] of counters) {
-      // Turned off counters have no key to delete
-      if (options) {
-        await sentinel.limiter(options).delete(key)
+      if (fsid) {
+        counters.push([
+          sentinel.loginLimits('device'),
+          sentinel.limiterKey('login', mode, 'device', sentinel.keyPart(fsid)),
+        ])
+        counters.push([
+          sentinel.signupLimits('device'),
+          sentinel.limiterKey('signup', mode, 'device', sentinel.keyPart(fsid)),
+        ])
       }
     }
 
-    this.logger.success(
-      `Sentinel counters cleared for ${[this.ip, this.account].filter(Boolean).join(' and ')}`
-    )
+    let deleted = 0
+    let store: string | undefined
+    for (const [options, key] of counters) {
+      // Turned off counters have no key to delete
+      if (options) {
+        const limiter = sentinel.limiter(options)
+        store = limiter.name
+        if (await limiter.delete(key)) {
+          deleted++
+        }
+      }
+    }
+
+    const target = [this.ip, this.account, this.fsid].filter(Boolean).join(' and ')
+    if (store === 'memory') {
+      this.logger.warning(
+        'The memory store lives in the process of the server: this command runs in another one and cannot clear it. Restart the server, or use the Redis or database store'
+      )
+    }
+    if (deleted === 0) {
+      this.logger.warning(`No Sentinel counter found for ${target}: nothing to clear`)
+      return
+    }
+    this.logger.success(`${deleted} Sentinel counter(s) cleared for ${target}`)
   }
 }

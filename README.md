@@ -289,11 +289,12 @@ Requests that only match `low` or `medium` rules are then logged too, as `info` 
 
 ```sh
 node ace sentinel:reset-limits --ip 203.0.113.7
-node ace sentinel:reset-limits --account jane@example.com
-node ace sentinel:reset-limits --account jane@example.com --ip 203.0.113.7 # also the counter of that IP
+node ace sentinel:reset-limits --account jane@example.com --ip 203.0.113.7 # the account, for that IP
+node ace sentinel:reset-limits --account jane@example.com # only with login.maxAttemptsPerAccount
+node ace sentinel:reset-limits --fsid 8f3c… # a device, the fsid of the logs
 ```
 
-Only the counters of Sentinel are deleted, never the other limits of your store.
+Only the counters of Sentinel are deleted, never the other limits of your store. By default, an account is only counted per IP: `--account` then needs `--ip`, and fails alone. The command says how many counters it cleared, and warns when it found none. With the `memory` store, the counters live in the server process: the command cannot reach them, restart the server instead.
 
 ## Browser client (opt-in)
 
