@@ -1,23 +1,28 @@
 # @maximemrf/adonisjs-sentinel
 
-Zero-config anti-abuse middleware for AdonisJS 7. Protects the two most attacked routes of any app, login and signup, before your controller runs. No API key, no external service, no network call:
+Anti-abuse middleware for AdonisJS 7, with no configuration once your limiter store is ready. Protects the two most attacked routes of any app, login and signup, before your controller runs. No API key, no external service, no network call:
 
-- **Brute force:** failed logins limited per IP, per account and IP, and per account overall. Attackers get a `429` before any password hashing, so a wave of 10,000 attempts does not burn your CPU on bcrypt/argon2.
+- **Brute force:** failed logins limited per IP, per account and IP, and optionally per account overall. Attackers get a `429` before any password hashing, so a wave of 10,000 attempts does not burn your CPU on bcrypt/argon2.
 - **Fake accounts:** disposable email domains rejected (~10,000 domains, bundled, no API call), successful signups limited per IP.
-- **Headless browsers and AI agents (opt-in):** a browser client, built on [FPScanner](https://github.com/antoinevastel/fpscanner), sends the signals of the browser; the server runs the detection rules (Puppeteer, Playwright, Selenium, CDP, inconsistent fingerprints) and spots AI agents (Claude in Chrome, Codex, Comet, browser-use...). It adds a counter per device, which follows a bot across IPs and accounts.
+- **Headless browsers and AI agents (opt-in):** a browser client, built on [FPScanner](https://github.com/antoinevastel/fpscanner), sends the signals of the browser; the server runs the detection rules (Puppeteer, Playwright, Selenium, CDP, inconsistent fingerprints) and spots AI agents (Claude in Chrome, Codex, Comet, browser-use...). It can add a counter per device (off by default), which follows a naive bot across IPs and accounts: one that changes its fingerprint escapes it.
 
-**What to expect.** Without the browser client, Sentinel is rate limiting done right: atomic (parallel bursts cannot slip through), IPv6 counted per `/64`, no account lockout by a third party, nothing to write in your controllers. You could build it with [`@adonisjs/limiter`](https://docs.adonisjs.com/guides/security/rate-limiting) yourself. Credential stuffing over residential proxies (one attempt per account, one IP per attempt) gets through any per-IP or per-account limit: telling bots apart takes the browser client. Its signals also weigh on the counters ([weighted rate limiting](#weights)): a suspicious client runs out of attempts sooner than a human.
+**What to expect.** Without the browser client, Sentinel is rate limiting done right: atomic (parallel bursts cannot slip through), IPv6 counted per `/64`, no lockout of an account from another IP (with the default counters), nothing to write in your controllers. You could build it with [`@adonisjs/limiter`](https://docs.adonisjs.com/guides/security/rate-limiting) yourself. Credential stuffing over residential proxies (one attempt per account, one IP per attempt) gets through any per-IP or per-account limit: telling bots apart takes the browser client. Its signals also weigh on the counters ([weighted rate limiting](#weights)): a suspicious client runs out of attempts sooner than a human.
 
 Sentinel starts in `count` mode: it logs what it would have blocked, so you measure false positives on real traffic before enforcing with `block`.
 
 ## Installation
 
-Sentinel stores its counters with [@adonisjs/limiter](https://docs.adonisjs.com/guides/security/rate-limiting) (Redis, database or memory).
+Requires Node.js 24 or later, AdonisJS 7 and `@adonisjs/limiter` 3.1 or later.
+
+Sentinel stores its counters with [@adonisjs/limiter](https://docs.adonisjs.com/guides/security/rate-limiting). Pick Redis when you have it, or the database:
 
 ```sh
 node ace add @adonisjs/limiter
+node ace migration:run # database store only: creates the rate_limits table
 node ace add @maximemrf/adonisjs-sentinel
 ```
+
+Without the migration, the database store fails on every request and Sentinel [counts in memory](#failure-modes). The `memory` store keeps its counters in one process: they are lost on restart and not shared between replicas or cluster workers. Use it for development and tests only.
 
 This publishes `config/sentinel.ts`, registers the provider, the `sentinel:reset-limits` command and the `sentinel` named middleware.
 
@@ -38,16 +43,16 @@ That's it. No change in your controllers or views. The argument is type checked:
 
 Points are reserved on every counter before the controller runs. Successful logins give them back, so only failures count:
 
-| Counter                             | Option                       | Default                                      |
-| ----------------------------------- | ---------------------------- | -------------------------------------------- |
-| Failed logins per IP                | `maxAttemptsPerIp`           | 50 per 15 min, then blocked 30 min           |
-| Failed logins per account, per IP   | `maxAttemptsPerAccountAndIp` | 5 per 15 min, then blocked 30 min            |
-| Failed logins per account, every IP | `maxAttemptsPerAccount`      | Off (`false`)                                |
-| Failed logins per device            | `maxAttemptsPerDevice`       | Off (`false`), browser client only           |
+| Counter                             | Option                       | Default                            |
+| ----------------------------------- | ---------------------------- | ---------------------------------- |
+| Failed logins per IP                | `maxAttemptsPerIp`           | 50 per 15 min, then blocked 30 min |
+| Failed logins per account, per IP   | `maxAttemptsPerAccountAndIp` | 5 per 15 min, then blocked 30 min  |
+| Failed logins per account, every IP | `maxAttemptsPerAccount`      | Off (`false`)                      |
+| Failed logins per device            | `maxAttemptsPerDevice`       | Off (`false`), browser client only |
 
 The IP counter covers every account together, so it stays high: behind a mobile CGNAT, an office NAT or a VPN, hundreds of users share one IPv4, and their failures would block a good password (the points are reserved before the controller checks it). It slows down one IP trying many accounts. IPv6 is counted per `/64`, one subscriber.
 
-The account counter is scoped to the IP: someone typing wrong passwords for `jane@example.com` blocks themselves, not Jane. So by default, a third party cannot lock the owner out.
+The account counter is scoped to the IP: someone typing wrong passwords for `jane@example.com` from another IP blocks themselves, not Jane. People sharing her IP (same office, same CGNAT) can still block her there, until the block expires.
 
 The overall account counter (`maxAttemptsPerAccount`) slows down attacks spread over many IPs, but it is off by default: reaching it blocks the owner too, from every IP, and a login of the owner does not reset it. Anyone with enough IPs could then keep an account locked. Turn it on with a high value (`maxAttemptsPerAccount: 50`) only if you accept that trade-off.
 
@@ -99,7 +104,6 @@ export default defineConfig({
   signup: {
     emailField: 'email',
     blockDisposableEmails: true,
-    refreshDisposableDomains: false, // also download the latest list at boot
     maxSignupsPerIp: 10,
     windowDuration: '1 hour',
     maxSignupsPerDevice: false, // e.g. 3, with the browser client
@@ -137,6 +141,15 @@ export default defineConfig({
 
 Every limit is keyed on `request.ip()`. Behind nginx, Cloudflare or a cloud load balancer, configure [`trustProxy`](https://docs.adonisjs.com/guides/basics/request#trusting-proxy-servers) in `config/app.ts`, or every visitor shares the IP of the proxy and gets blocked together.
 
+The opposite mistake is worse: `trustProxy: true` (or `() => true`) trusts the `X-Forwarded-For` sent by anyone. An attacker then changes IP at every request and no per-IP counter holds, and can get someone else's IP blocked. Trust the addresses of your proxies only:
+
+```ts
+// config/app.ts
+export const http = defineConfig({
+  trustProxy: '10.0.0.0/8', // the network of your load balancer
+})
+```
+
 ## Skipping requests
 
 `skip` leaves a request alone: no browser check, no counter, no log. For your monitoring, the end-to-end tests of your app, or a known NAT:
@@ -157,6 +170,16 @@ signup: { mode: 'count' }, // per rule, to keep one rule observed
 ```
 
 In `count` mode, matches are logged (`[Sentinel] COUNT login E_TOO_MANY_ATTEMPTS (would have blocked)`) and the request goes on. Counters are kept per mode: switching from `count` to `block` starts from zero instead of blocking every IP that was only observed.
+
+### Going from `count` to `block`
+
+1. Run in `count` for one to two weeks, with `logging.evidence: true` if the browser client is on.
+2. Read what would have been blocked ([LogQL examples](#logging)): for each rule, are these real users? Check their accounts, the IPs (a NAT, an office) and the matched detections.
+3. Fix the false positives: raise a limit, set a counter to `false`, or `skip` a request you can identify safely.
+4. Switch one rule at a time, login and signup first, the browser check last: `login: { mode: 'block' }`.
+5. Once every rule is in `block` without complaints, set `SENTINEL_MODE=block` and remove the overrides. To go back, set `count` again and restart.
+
+In the tests of your app, keep `SENTINEL_MODE=count` in `.env.test`, or a suite that logs in often gets blocked.
 
 ### The `limit:exceeded` event
 
@@ -281,8 +304,8 @@ sum by (sentinel_rule, sentinel_reason) (count_over_time({app="api"} | json | se
 # What count mode would block, before you switch to block
 {app="api"} | json | sentinel_action="observed"
 
-# Devices blocked most often (an fsid follows a bot across IPs)
-topk(10, sum by (sentinel_fsid) (count_over_time({app="api"} | json | sentinel_fsid!="" [1h])))
+# Devices blocked most often (a naive bot keeps its fsid across IPs)
+topk(10, sum by (sentinel_fsid) (count_over_time({app="api"} | json | sentinel_action="blocked" | sentinel_fsid!="" [1h])))
 ```
 
 Accounts are never logged in clear by default: `account` is a HMAC-SHA256 of the normalized email keyed with your `APP_KEY`, the same for every request of an account, so you can follow an attack without storing emails. The key is `logging.hashKey` when set, else the `appKey` of `config/app.ts` (AdonisJS v6), else the `APP_KEY` environment variable (AdonisJS v7, where the key moved to `config/encryption.ts`). Without any key, Sentinel warns at boot: a plain SHA-256 of an email can be reversed with a list of emails. `logging.account: 'plain'` logs the email, `false` leaves it out, `logging.enabled: false` turns the logs off.
@@ -334,6 +357,10 @@ fingerprint: {
 }
 ```
 
+The client needs the same value: expose it to the frontend build, with Vite as `VITE_SENTINEL_FINGERPRINT_KEY`.
+
+> **Classic HTML forms get a `403`.** The token is a request header, which a plain `<form method="POST">` cannot send. With the check in `block`, every form of the hypermedia starter kit on a protected route is rejected. Submit those forms with `sentinel.fetch`, or keep `fingerprint: { mode: 'count' }`. The same goes for clients that are not browsers (mobile apps, API consumers).
+
 Then send the token from your frontend:
 
 ```ts
@@ -346,7 +373,9 @@ sentinel.installAxios(axios) // or axios
 const headers = await sentinel.headers() // or by hand
 ```
 
-#### Beacon: a verdict for every visitor
+#### Beacon: a verdict for every visitor (experimental)
+
+> Experimental: the beacon may change or go away in a 0.x release. It collects a device fingerprint on every page: check what the GDPR and ePrivacy rules require from you (information, consent) before turning it on.
 
 The token only reaches the routes you protect, and a browser cannot add a header to the first load of a page. To get a verdict for every visitor that runs JavaScript, homepage included, post one token per page load to a beacon route:
 
@@ -360,7 +389,7 @@ router.post('/_sentinel', () => {}).use(middleware.sentinel('beacon'))
 sentinel.beacon('/_sentinel')
 ```
 
-The browser check never blocks the beacon, whatever the mode (an error would be flashed to the session of a real visitor): it answers `204` and logs one `info` line, `[Sentinel] BEACON clean`, `flagged hasUTCTimezone`, `bot hasWebdriver hasCDP` or `invalid E_FP_TOKEN_MISSING`, with the page, the `fsid`, the matched rules and their [evidence](#logging) when enabled. The client sends the `XSRF-TOKEN` cookie of AdonisJS as `X-XSRF-TOKEN`, so Shield accepts it. Page views without a beacon come from clients that do not run JavaScript, most scripts and crawlers.
+The browser check never blocks the beacon, whatever the mode (an error would be flashed to the session of a real visitor): it answers `204` and logs one `info` line, `[Sentinel] BEACON clean`, `flagged hasUTCTimezone`, `bot hasWebdriver hasCDP` or `invalid E_FP_TOKEN_MISSING`, with the page, the `fsid`, the matched rules and their [evidence](#logging) when enabled. The client sends the `XSRF-TOKEN` cookie of AdonisJS as `X-XSRF-TOKEN`. Shield accepts it only with `csrf.enableXsrfCookie: true` in `config/shield.ts`: the Inertia starter kits set it, the hypermedia one does not, and the beacon then fails silently with a `302`. Page views without a beacon come from clients that do not run JavaScript, most scripts and crawlers.
 
 The route is public, so it is rate limited per IP (IPv6 per /64): 60 beacons per minute by default, far above one per page load, with room for visitors behind a NAT. Above the limit, `count` mode logs `[Sentinel] COUNT beacon E_TOO_MANY_ATTEMPTS (would have blocked)` instead of the verdict line, and `block` mode answers a bare `429` with `Retry-After` before reading the token: no decryption, no nonce written, nothing flashed. The rule has its own `mode`, so the beacon can stay in `count` while login is in `block`:
 
@@ -401,16 +430,20 @@ Once enabled, every request to a protected route without a valid token gets a `4
 
 The client collects the signals of [FPScanner](https://github.com/antoinevastel/fpscanner) once per page (a Worker, an iframe, WebGL, codecs... up to a few seconds, started by `createSentinel`), and only sends raw signals: the server runs the 21 rules of FPScanner and computes the `fsid`. On top of them, Sentinel compares the user agent of the token with the `User-Agent` header (a token generated in a browser and sent by a script is caught), flags payloads with most signals blanked, and reports AI agents.
 
-Only `high` rules block (webdriver, CDP, Playwright, Selenium, context mismatches...). `low` and `medium` ones (SwiftShader, UTC timezone, AI agent...) are only reported in `ctx.sentinel.fingerprint.detections` for your own scoring; set `fingerprint.blockAiAgents: true` to also block AI agents, which may act for a real user. A visitor with DevTools open counts as CDP.
+Only `high` rules block (webdriver, CDP, Playwright, Selenium, context mismatches...). `low` and `medium` ones (SwiftShader, UTC timezone, 800x600 screen, more than 70 CPU threads, AI agent...) are only reported in `ctx.sentinel.fingerprint.detections` for your own scoring; set `fingerprint.blockAiAgents: true` to also block AI agents, which may act for a real user. A visitor with DevTools open counts as CDP.
 
 On the server, the `reason` of the error and of the match tells what failed: `E_FP_TOKEN_MISSING`, `E_FP_TOKEN_INVALID`, `E_FP_TOKEN_EXPIRED`, `E_FP_TOKEN_REPLAYED` or `E_BOT_DETECTED` (the rules that matched are in `ctx.sentinel.matches[].details.detections`). The client only gets `E_REQUEST_BLOCKED`. The token is compressed (~2.5 KB) to fit in a header behind nginx.
 
 > The key ships to the browser: it is obfuscation, not a secret. It stops scripts that replay raw requests or tokens and naive headless browsers. Someone reading your bundle can still build tokens with clean signals, one per request: the browser check raises the cost of an attack, it does not prove a human. Keep the server side limits on.
 
+## Security
+
+To report a vulnerability, see [SECURITY.md](SECURITY.md).
+
 ## Credits
 
 - Browser signals and detection rules forked from [FPScanner](https://github.com/antoinevastel/fpscanner) by Antoine Vastel (MIT), see `src/fpscanner/README.md` for the changes.
-- Disposable domains by [disposable-email-domains](https://github.com/disposable-email-domains/disposable-email-domains) (CC0). Update the bundled copy with `npm run update:disposable-domains`.
+- Disposable domains by [disposable-email-domains](https://github.com/disposable-email-domains/disposable-email-domains) (CC0). The bundled copy is updated with the releases of the package.
 
 ## License
 

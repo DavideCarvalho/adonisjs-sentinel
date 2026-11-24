@@ -1,0 +1,21 @@
+# Changelog
+
+The versions follow [Semantic Versioning](https://semver.org). During `0.x`, a
+minor version may contain breaking changes.
+
+## Unreleased: 0.1.0-beta.1
+
+First public version.
+
+- `middleware.sentinel('login' | 'signup')`: failed logins and successful
+  signups limited before the controller runs, per IP, per account and IP, and
+  optionally per account and per device. Weighted attempts.
+- Disposable emails rejected on signup, and the `notDisposable()` VineJS rule.
+  The list is bundled: no network call.
+- Browser check (opt-in), built on FPScanner 1.0.8: rules run on the server,
+  single use tokens, AI agents reported. Client for fetch, axios and Inertia 3.
+- Beacon route (experimental): one verdict per page load, rate limited per IP.
+- `count` mode by default, `block` globally or per rule, `skip` hook.
+- Structured logs with hashed accounts, optional evidence of the matched rules.
+- Memory fallback when the limiter store fails.
+- `sentinel:reset-limits` command.
