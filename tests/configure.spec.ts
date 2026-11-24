@@ -89,6 +89,8 @@ test.group('Configure hook', () => {
     assert.include(env, 'SENTINEL_FINGERPRINT_KEY: Env.schema.string.optional()')
     assert.include(await fs.contents('.env'), 'SENTINEL_MODE=count')
   })
+    // Loads the TypeScript codemods: 1 s or more on a CI runner, 2 s is the default
+    .timeout(15_000)
 
   test('stops when @adonisjs/limiter is not configured', async ({ assert, fs }) => {
     const { command, messages } = await runConfigure(fs, { limiter: false })
