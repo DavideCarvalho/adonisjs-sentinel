@@ -117,6 +117,7 @@ export default defineConfig({
     maxAgeMs: 60_000,
     clockSkewMs: 300_000, // browser clocks are often wrong: tolerated both ways
     blockAiAgents: false,
+    ignoreRules: [], // rules that never block, e.g. ['hasCDP']
   },
   beacon: {
     maxPerIp: 60, // per minute, see Beacon
@@ -175,7 +176,7 @@ In `count` mode, matches are logged (`[Sentinel] COUNT login E_TOO_MANY_ATTEMPTS
 
 1. Run in `count` for one to two weeks, with `logging.evidence: true` if the browser client is on.
 2. Read what would have been blocked ([LogQL examples](#logging)): for each rule, are these real users? Check their accounts, the IPs (a NAT, an office) and the matched detections.
-3. Fix the false positives: raise a limit, set a counter to `false`, or `skip` a request you can identify safely.
+3. Fix the false positives: raise a limit, set a counter to `false`, add a detection rule to `fingerprint.ignoreRules`, or `skip` a request you can identify safely.
 4. Switch one rule at a time, login and signup first, the browser check last: `login: { mode: 'block' }`.
 5. Once every rule is in `block` without complaints, set `SENTINEL_MODE=block` and remove the overrides. To go back, set `count` again and restart.
 
@@ -430,7 +431,9 @@ Once enabled, every request to a protected route without a valid token gets a `4
 
 The client collects the signals of [FPScanner](https://github.com/antoinevastel/fpscanner) once per page (a Worker, an iframe, WebGL, codecs... up to a few seconds, started by `createSentinel`), and only sends raw signals: the server runs the 21 rules of FPScanner and computes the `fsid`. On top of them, Sentinel compares the user agent of the token with the `User-Agent` header (a token generated in a browser and sent by a script is caught), flags payloads with most signals blanked, and reports AI agents.
 
-Only `high` rules block (webdriver, CDP, Playwright, Selenium, context mismatches...). `low` and `medium` ones (SwiftShader, UTC timezone, 800x600 screen, more than 70 CPU threads, AI agent...) are only reported in `ctx.sentinel.fingerprint.detections` for your own scoring; set `fingerprint.blockAiAgents: true` to also block AI agents, which may act for a real user. A visitor with DevTools open counts as CDP.
+Only `high` rules block (webdriver, CDP, Playwright, Selenium, context mismatches...). `low` and `medium` ones (SwiftShader, UTC timezone, 800x600 screen, more than 70 CPU threads, AI agent...) are only reported in `ctx.sentinel.fingerprint.detections` for your own scoring; set `fingerprint.blockAiAgents: true` to also block AI agents, which may act for a real user. Agent detection is best effort: it looks for the traces each agent leaves in the page, which can change or be hidden.
+
+A rule that blocks real users of your app can be ignored with `fingerprint.ignoreRules`, for instance `['hasCDP']` when your users keep DevTools open, which counts as CDP. The rule is still reported in `detections` and in the [evidence](#logging), it just never blocks.
 
 On the server, the `reason` of the error and of the match tells what failed: `E_FP_TOKEN_MISSING`, `E_FP_TOKEN_INVALID`, `E_FP_TOKEN_EXPIRED`, `E_FP_TOKEN_REPLAYED` or `E_BOT_DETECTED` (the rules that matched are in `ctx.sentinel.matches[].details.detections`). The client only gets `E_REQUEST_BLOCKED`. The token is compressed (~2.5 KB) to fit in a header behind nginx.
 

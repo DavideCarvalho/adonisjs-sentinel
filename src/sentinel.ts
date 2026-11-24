@@ -14,6 +14,7 @@ import { DisposableEmails } from './services/disposable_emails.js'
 import { FallbackLimiter, type SentinelLimiter } from './fallback_limiter.js'
 import type {
   SentinelConfig,
+  SentinelDetections,
   SentinelMatch,
   SentinelMode,
   SentinelRequestState,
@@ -640,7 +641,9 @@ export class Sentinel {
     const blocking = Object.entries(detections)
       .filter(
         ([rule, { detected, severity }]) =>
-          detected && (severity === 'high' || (rule === 'aiAgent' && config.blockAiAgents))
+          detected &&
+          (severity === 'high' || (rule === 'aiAgent' && config.blockAiAgents)) &&
+          !config.ignoreRules.includes(rule as keyof SentinelDetections)
       )
       .map(([rule]) => rule)
     if (blocking.length) {

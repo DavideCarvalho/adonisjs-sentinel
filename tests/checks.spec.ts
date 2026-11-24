@@ -274,6 +274,29 @@ test.group('Browser fingerprint', () => {
     }
   })
 
+  test('ignoreRules: reported, never blocking, other rules still block', async ({ assert }) => {
+    const ignoring = async (signals: TokenInput['signals']) => {
+      const ctx = createContext({ headers: { 'x-fp-token': await fingerprintToken({ signals }) } })
+      const sentinel = withFingerprint({
+        mode: 'block',
+        fingerprint: { ignoreRules: ['hasCDP'] },
+      })
+      return check(sentinel, ctx)
+    }
+
+    const cdp = await ignoring((s) => (s.automation.cdp = true))
+    assert.isTrue(cdp.error)
+    assert.lengthOf(cdp.ctx.sentinel!.matches, 0)
+    assert.isTrue(cdp.ctx.sentinel!.fingerprint!.detections.hasCDP.detected)
+
+    const both = await ignoring((s) => {
+      s.automation.cdp = true
+      s.automation.webdriver = true
+    })
+    assert.equal(both.error.reason, 'E_BOT_DETECTED')
+    assert.deepEqual(both.ctx.sentinel!.matches[0].details!.detections, ['hasWebdriver'])
+  })
+
   test('ignores a verdict sent by the browser', async ({ assert }) => {
     const { error, ctx, blocking } = await detectionsOf({
       signals: (s) => (s.automation.webdriver = true),

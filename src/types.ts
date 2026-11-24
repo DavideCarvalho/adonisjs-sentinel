@@ -127,10 +127,17 @@ export interface SentinelConfig {
     clockSkewMs: number
     /**
      * Also block pages driven by an AI agent (Claude in Chrome, Codex,
-     * Comet, browser-use...). They may act for a real user, so they are
-     * only reported by default. @default false
+     * Comet, browser-use...). Best effort: they are found by the traces they
+     * leave in the page. They may act for a real user, so they are only
+     * reported by default. @default false
      */
     blockAiAgents: boolean
+    /**
+     * Rules that never block, for a false positive of your app (`hasCDP` when
+     * your users keep DevTools open). Still reported in
+     * `ctx.sentinel.fingerprint.detections` and the evidence. @default []
+     */
+    ignoreRules: (keyof SentinelDetections)[]
   }
   /**
    * Rate limit of the beacon route, per IP address (IPv6 per /64): one
