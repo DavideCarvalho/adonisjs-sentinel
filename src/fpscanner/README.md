@@ -25,7 +25,6 @@ Browser signals and detection rules of [FPScanner](https://github.com/antoinevas
 - `cdp`: `console.debug` instead of `console.log`, so visitors do not get an `Error` in their console. Still detected over CDP (checked with `Runtime.enable`).
 - `playwright`: also `__pwClock`, set by `page.clock` without any exposed binding ([upstream PR #93](https://github.com/antoinevastel/fpscanner/pull/93)). With Playwright 1.62, `__playwright__binding__controller__` and `__pwWebSocketDispatch` always come with `__playwright__binding__`, and `__playwright_builtins__` is never set, so they are not checked.
 - `headlessChromeScreenResolution` and `hasHighCPUCount` are `medium` instead of `high`: a real window can be 800x600, a workstation can have more than 70 threads.
-- `hasBotUserAgent`: the `bot` of CUBOT (a phone brand) does not match.
 - `ai`: `Summarizer.availability()` gives up after 1 s (`ERROR`). On a fresh Chrome profile it never settles and the token is never built (upstream PR #88, not merged).
 - `worker`: reads `navigator.webdriver` when the browser exposes it. Chrome and Firefox do not expose it in workers (checked with Playwright 1.62, it stays `NA`), so `hasWebdriverWorker` does not fire there, upstream or here.
 - Files formatted with the Prettier config of the package and excluded from ESLint, to stay close to upstream.

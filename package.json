@@ -1,6 +1,6 @@
 {
   "name": "@maximemrf/adonisjs-sentinel",
-  "description": "Zero-config anti-abuse middleware for AdonisJS: login and signup rate limiting, disposable emails and bot detection",
+  "description": "Anti-abuse middleware for AdonisJS: login and signup rate limiting, disposable emails and bot detection",
   "version": "0.0.0",
   "engines": {
     "node": ">=24.0.0"

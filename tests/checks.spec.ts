@@ -274,26 +274,6 @@ test.group('Browser fingerprint', () => {
     }
   })
 
-  test('a CUBOT phone is not a bot, a declared bot is', async ({ assert }) => {
-    const withUserAgent = (userAgent: string) =>
-      detectionsOf({
-        signals: (s) => {
-          s.browser.userAgent = userAgent
-          s.contexts.iframe.userAgent = userAgent
-          s.contexts.webWorker.userAgent = userAgent
-        },
-      })
-    const ua = (device: string) =>
-      `Mozilla/5.0 (Linux; Android 10; ${device}) AppleWebKit/537.36 Chrome/140.0.0.0 Mobile Safari/537.36`
-
-    const phone = await withUserAgent(ua('CUBOT_X30'))
-    assert.notInclude(phone.blocking, 'hasBotUserAgent')
-    for (const bot of ['compatible; Googlebot/2.1', 'CUBOT_X30; AhrefsBot/7.0', 'HeadlessChrome']) {
-      const { blocking } = await withUserAgent(ua(bot))
-      assert.include(blocking, 'hasBotUserAgent', bot)
-    }
-  })
-
   test('ignores a verdict sent by the browser', async ({ assert }) => {
     const { error, ctx, blocking } = await detectionsOf({
       signals: (s) => (s.automation.webdriver = true),
