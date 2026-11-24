@@ -1,14 +1,10 @@
 import { readFileSync } from 'node:fs'
-import type { Logger } from '@adonisjs/core/logger'
 
 /**
  * Snapshot of github.com/disposable-email-domains/disposable-email-domains
  * (CC0), bundled so the check works offline and from the first request.
  */
 const BUNDLED_LIST = new URL('../../data/disposable_email_domains.txt', import.meta.url)
-
-export const DISPOSABLE_DOMAINS_SOURCE =
-  'https://raw.githubusercontent.com/disposable-email-domains/disposable-email-domains/main/disposable_email_blocklist.conf'
 
 export function parseDomains(text: string): string[] {
   return text
@@ -19,12 +15,10 @@ export function parseDomains(text: string): string[] {
 
 /**
  * Disposable email domains, in memory. The bundled list is read on first
- * use, `refresh()` adds the latest remote list.
+ * use and updated with the releases of the package: no network call.
  */
 export class DisposableEmails {
   #domains?: Set<string>
-
-  constructor(private logger: Logger) {}
 
   get size() {
     return this.#load().size
@@ -33,31 +27,6 @@ export class DisposableEmails {
   #load(): Set<string> {
     this.#domains ??= new Set(parseDomains(readFileSync(BUNDLED_LIST, 'utf8')))
     return this.#domains
-  }
-
-  /**
-   * Adds the domains of the remote list. A failed download keeps the
-   * current list. Never throws.
-   */
-  async refresh(timeoutMs = 10_000): Promise<void> {
-    try {
-      const response = await fetch(DISPOSABLE_DOMAINS_SOURCE, {
-        signal: AbortSignal.timeout(timeoutMs),
-      })
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`)
-      }
-
-      const domains = this.#load()
-      for (const domain of parseDomains(await response.text())) {
-        domains.add(domain)
-      }
-      this.logger.info(`[Sentinel] Disposable domains refreshed (${domains.size} domains)`)
-    } catch (error) {
-      this.logger.warn(
-        `[Sentinel] Failed to refresh disposable domains, keeping the bundled list: ${(error as Error).message}`
-      )
-    }
   }
 
   /**

@@ -1,9 +1,8 @@
 import { test } from '@japa/runner'
-import { LoggerFactory } from '@adonisjs/core/factories/logger'
 import { DisposableEmails } from '../src/services/disposable_emails.js'
 
 function createList() {
-  return new DisposableEmails(new LoggerFactory().merge({ enabled: false }).create())
+  return new DisposableEmails()
 }
 
 function offline(cleanup: (fn: () => void) => void) {
@@ -46,28 +45,6 @@ test.group('Disposable emails', () => {
     ]) {
       assert.isNull(list.domainOf(input))
     }
-  })
-
-  test('keeps the bundled list when the refresh fails', async ({ assert, cleanup }) => {
-    offline(cleanup)
-    const list = createList()
-    await list.refresh()
-
-    assert.isTrue(list.isDisposable('john@mailinator.com'))
-  })
-
-  test('adds the remote domains on refresh', async ({ assert, cleanup }) => {
-    const originalFetch = globalThis.fetch
-    globalThis.fetch = async () => new Response('brand-new-trash.example\n')
-    cleanup(() => {
-      globalThis.fetch = originalFetch
-    })
-
-    const list = createList()
-    await list.refresh()
-
-    assert.isTrue(list.isDisposable('john@brand-new-trash.example'))
-    assert.isTrue(list.isDisposable('john@yopmail.com'))
   })
 
   test('accepts domains of your own', ({ assert }) => {

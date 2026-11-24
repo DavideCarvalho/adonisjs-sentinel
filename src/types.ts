@@ -84,18 +84,13 @@ export interface SentinelConfig {
      * cost `weights.disposableEmail` signups. @default true
      */
     blockDisposableEmails: boolean
-    /**
-     * Also download the latest list at boot, on top of the bundled one.
-     * A failed download keeps the bundled list. @default false
-     */
-    refreshDisposableDomains: boolean
-    /** Successful signups per IP address. `false` turns the counter off. @default 3 */
+    /** Successful signups per IP address. `false` turns the counter off. @default 10 */
     maxSignupsPerIp: number | false
     /** @default '1 hour' */
     windowDuration: string | number
     /**
      * Successful signups per browser fingerprint, when fingerprint is enabled:
-     * one browser creating many accounts. @default 3
+     * one browser creating many accounts. @default false
      */
     maxSignupsPerDevice: number | false
     /** @default '24 hours' */

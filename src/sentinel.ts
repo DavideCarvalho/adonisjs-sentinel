@@ -104,17 +104,7 @@ export class Sentinel {
     /** Key of the account hash in the logs (APP_KEY). */
     protected logKey?: string
   ) {
-    this.disposableEmails = new DisposableEmails(logger)
-  }
-
-  /**
-   * Downloads the latest disposable domains when enabled. Called by the
-   * provider for the web environment only.
-   */
-  async start() {
-    if (this.config.signup.refreshDisposableDomains) {
-      await this.disposableEmails.refresh()
-    }
+    this.disposableEmails = new DisposableEmails()
   }
 
   /**

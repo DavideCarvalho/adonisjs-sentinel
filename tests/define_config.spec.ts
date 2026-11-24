@@ -12,7 +12,6 @@ test.group('defineConfig', () => {
     assert.equal(config.mode, 'count')
     assert.isFalse(config.fingerprint.enabled)
     assert.isTrue(config.signup.blockDisposableEmails)
-    assert.isFalse(config.signup.refreshDisposableDomains)
     assert.equal(config.login.accountField, 'email')
     assert.equal(config.login.maxAttemptsPerAccountAndIp, 5)
     assert.isFalse(config.login.maxAttemptsPerAccount)

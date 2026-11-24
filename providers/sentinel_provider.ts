@@ -10,8 +10,6 @@ declare module '@adonisjs/core/types' {
 }
 
 export default class SentinelProvider {
-  #sentinel?: Sentinel
-
   constructor(protected app: ApplicationService) {}
 
   /**
@@ -55,7 +53,6 @@ export default class SentinelProvider {
 
   async boot() {
     const sentinel = await this.app.container.make(Sentinel)
-    this.#sentinel = sentinel
     if (this.app.inProduction) {
       assertProductionReady(sentinel.config)
     }
@@ -68,16 +65,6 @@ export default class SentinelProvider {
       if ((error as NodeJS.ErrnoException).code !== 'ERR_MODULE_NOT_FOUND') {
         throw error
       }
-    }
-  }
-
-  /**
-   * The disposable domains refresh (opt-in) only runs for the HTTP server,
-   * not for ace commands or tests, and the boot does not wait for it.
-   */
-  async start() {
-    if (this.app.getEnvironment() === 'web') {
-      void this.#sentinel?.start()
     }
   }
 }

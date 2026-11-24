@@ -25,7 +25,6 @@ const DEFAULTS: SentinelConfig = {
   signup: {
     emailField: 'email',
     blockDisposableEmails: true,
-    refreshDisposableDomains: false,
     // Shared IPv4 (CGNAT, NAT): several real people can sign up from one IP
     maxSignupsPerIp: 10,
     windowDuration: '1 hour',
