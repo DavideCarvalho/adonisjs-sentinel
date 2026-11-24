@@ -63,11 +63,26 @@ IPv6 addresses are counted per `/64`: a single host usually gets a whole `/64` a
 A login is successful when the response status is below 400 and no error was flashed to the session. This covers APIs (wrong password = 400/401) and session forms (wrong password = redirect back with a flashed `E_INVALID_CREDENTIALS`). If your controller catches the error itself and redirects without flashing it, tell Sentinel how to recognize a success:
 
 ```ts
+// the controller, once the password is verified
+const user = await User.verifyCredentials(email, password)
+await ctx.auth.use('web').login(user)
+ctx.loginSucceeded = true
+```
+
+```ts
+// config/sentinel.ts
 login: {
-  // auth.use('web').login(user) sets the user of the guard
-  isSuccessful: (ctx) => Boolean(ctx.auth.use('web').user),
+  isSuccessful: (ctx) => ctx.loginSucceeded === true,
+}
+
+declare module '@adonisjs/core/http' {
+  interface HttpContext {
+    loginSucceeded?: boolean
+  }
 }
 ```
+
+Do not test `ctx.auth.use('web').user` instead: with `silent_auth`, it is also set for a visitor who was already logged in. They could then try passwords on other accounts, every failure counted as a success.
 
 ### Signup
 
