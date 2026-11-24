@@ -42,10 +42,10 @@ const DEFAULTS: SentinelConfig = {
     ignoreRules: [],
     maxTokensPerIp: 30,
     windowDuration: '1 min',
-    blockDuration: '10 mins',
+    blockDuration: '1 min',
   },
   beacon: {
-    maxPerIp: 15,
+    maxPerIp: 30,
     windowDuration: '1 min',
     blockDuration: '10 mins',
   },

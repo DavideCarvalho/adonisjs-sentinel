@@ -149,7 +149,7 @@ export interface SentinelConfig {
     maxTokensPerIp: number | false
     /** @default '1 min' */
     windowDuration: string | number
-    /** @default '10 mins' */
+    /** @default '1 min' */
     blockDuration: string | number
   }
   /**
@@ -162,7 +162,7 @@ export interface SentinelConfig {
   beacon: {
     /** Overrides the global mode. */
     mode?: SentinelMode
-    /** Beacons per IP address. `false` turns the counter off. @default 15 */
+    /** Beacons per IP address. `false` turns the counter off. @default 30 */
     maxPerIp: number | false
     /** @default '1 min' */
     windowDuration: string | number
