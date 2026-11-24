@@ -297,6 +297,55 @@ test.group('Browser fingerprint', () => {
     assert.deepEqual(both.ctx.sentinel!.matches[0].details!.detections, ['hasWebdriver'])
   })
 
+  test('tokens are limited per IP before they are read', async ({ assert }) => {
+    for (const route of ['login', 'signup', undefined] as const) {
+      for (const mode of ['block', 'count'] as const) {
+        const sentinel = withFingerprint({ mode, fingerprint: { maxTokensPerIp: 3 } })
+        const send = async (ip?: string) => {
+          const ctx = createContext({
+            ip,
+            headers: { 'user-agent': USER_AGENT, 'x-fp-token': await fingerprintToken() },
+          })
+          const error = await run(protect(sentinel, route), ctx).catch((e) => e)
+          return { ctx, error }
+        }
+        const label = `${route} ${mode}`
+        for (let i = 0; i < 3; i++) {
+          const { error, ctx } = await send()
+          assert.isTrue(error, label)
+          assert.exists(ctx.sentinel!.fingerprint, label)
+        }
+
+        const { error, ctx } = await send()
+        assert.notExists(ctx.sentinel!.fingerprint, label)
+        const [match] = ctx.sentinel!.matches
+        assert.equal(match.code, 'E_TOO_MANY_ATTEMPTS', label)
+        assert.equal(match.rule, 'fingerprint', label)
+        assert.equal(match.details!.limit, 'tokensPerIp', label)
+        if (mode === 'block') {
+          assert.equal(error.status, 429, label)
+        } else {
+          assert.isTrue(error, label)
+        }
+
+        const other = await send('198.51.100.9')
+        assert.exists(other.ctx.sentinel!.fingerprint, label)
+      }
+    }
+  })
+
+  test('maxTokensPerIp: false turns the limit off, no token costs nothing', async ({ assert }) => {
+    const off = withFingerprint({ fingerprint: { maxTokensPerIp: false } })
+    const limited = withFingerprint({ fingerprint: { maxTokensPerIp: 1 } })
+    for (let i = 0; i < 40; i++) {
+      const ctx = createContext({ headers: { 'x-fp-token': await fingerprintToken() } })
+      const { error } = await check(off, ctx)
+      assert.isTrue(error)
+      const missing = await check(limited)
+      assert.equal(missing.error.reason, 'E_FP_TOKEN_MISSING')
+    }
+  })
+
   test('ignores a verdict sent by the browser', async ({ assert }) => {
     const { error, ctx, blocking } = await detectionsOf({
       signals: (s) => (s.automation.webdriver = true),

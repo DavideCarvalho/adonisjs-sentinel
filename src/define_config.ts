@@ -40,9 +40,12 @@ const DEFAULTS: SentinelConfig = {
     clockSkewMs: 300_000,
     blockAiAgents: false,
     ignoreRules: [],
+    maxTokensPerIp: 30,
+    windowDuration: '1 min',
+    blockDuration: '10 mins',
   },
   beacon: {
-    maxPerIp: 60,
+    maxPerIp: 15,
     windowDuration: '1 min',
     blockDuration: '10 mins',
   },

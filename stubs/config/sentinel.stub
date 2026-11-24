@@ -58,14 +58,19 @@ const sentinelConfig = defineConfig({
     encryptionKey: env.get('SENTINEL_FINGERPRINT_KEY', ''),
     // Also block pages driven by an AI agent (only reported by default)
     blockAiAgents: false,
+    // Browser tokens read per IP and per minute, so forged tokens cannot fill
+    // the limiter store. Big app, or many users behind one IP: raise it
+    maxTokensPerIp: 30,
+    windowDuration: '1 min',
+    blockDuration: '10 mins',
   },
 
   /**
    * Rate limit of the beacon route (middleware.sentinel('beacon')), per IP:
-   * one beacon per page load, so 60 per minute leaves room for a NAT.
+   * one beacon per page load. Big app, or many users behind one IP: raise it.
    */
   beacon: {
-    maxPerIp: 60,
+    maxPerIp: 15,
     windowDuration: '1 min',
     blockDuration: '10 mins',
   },

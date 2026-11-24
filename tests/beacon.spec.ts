@@ -138,8 +138,8 @@ test.group('Beacon', () => {
       '[Sentinel] COUNT beacon E_TOO_MANY_ATTEMPTS (would have blocked)'
     )
     assert.containSubset(logs[0].fields.sentinel, { rule: 'beacon', limit: 'ip', mode: 'count' })
-    // The verdict is still computed for the app
-    assert.exists(ctx.sentinel!.fingerprint)
+    // The token is not read: it would store a nonce
+    assert.notExists(ctx.sentinel!.fingerprint)
   })
 
   test('a flood in block mode: a bare 429 before the token is read', async ({ assert }) => {

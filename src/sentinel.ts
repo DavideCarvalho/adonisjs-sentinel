@@ -201,6 +201,21 @@ export class Sentinel {
   }
 
   /**
+   * Options of the token counter, undefined when it is turned off.
+   */
+  tokenLimits(): LimiterConsumptionOptions | undefined {
+    const config = this.config.fingerprint
+    if (config.maxTokensPerIp === false) {
+      return undefined
+    }
+    return {
+      requests: config.maxTokensPerIp,
+      duration: config.windowDuration,
+      blockDuration: config.blockDuration,
+    }
+  }
+
+  /**
    * Points the request costs on the login and signup counters: the highest
    * weight of the rules that matched in `count` mode, 1 otherwise. Always 1
    * when the counter itself is in `count` mode: it blocks nobody, so a weight
@@ -478,7 +493,7 @@ export class Sentinel {
 
   /**
    * Consumes `amount` points. When the limit is reached, enforces the rule
-   * with a 429 error.
+   * with a 429 error. Returns false when the limit is reached in `count` mode.
    *
    * In `count` mode, the "limit:exceeded" event of @adonisjs/limiter is
    * flagged `dryRun: true`: the request goes through, so the listeners of
@@ -486,14 +501,15 @@ export class Sentinel {
    */
   async consume(
     ctx: HttpContext,
-    rule: 'login' | 'signup' | 'beacon',
+    rule: SentinelRule,
     counter: Counter,
     amount = 1
-  ) {
+  ): Promise<boolean> {
     try {
       await this.limiter(counter.options).consume(counter.key, amount, {
         dryRun: this.modeFor(rule) === 'count',
       })
+      return true
     } catch (error) {
       if (!(error instanceof limiterErrors.E_TOO_MANY_REQUESTS)) {
         throw error
@@ -503,6 +519,7 @@ export class Sentinel {
         ...counter.details,
         retryAfter,
       })
+      return false
     }
   }
 
@@ -601,6 +618,27 @@ export class Sentinel {
         'fingerprint',
         new E_BOT_DETECTED('Browser verification failed', 'E_FP_TOKEN_MISSING')
       )
+    }
+
+    // Before the token is read: a flood of forged tokens would otherwise store
+    // one nonce each, even from an IP the login counters already reject. The
+    // beacon (observeOnly) has its own counter
+    const limits = this.state(ctx).observeOnly ? undefined : this.tokenLimits()
+    if (limits) {
+      const allowed = await this.consume(ctx, 'fingerprint', {
+        options: limits,
+        key: this.limiterKey(
+          'fingerprint',
+          this.modeFor('fingerprint'),
+          'ip',
+          this.ipIdentity(ctx.request.ip())
+        ),
+        message: 'Too many browser tokens from this IP address',
+        details: { limit: 'tokensPerIp' },
+      })
+      if (!allowed) {
+        return
+      }
     }
 
     const payload = parseFingerprint(token, config.encryptionKey)

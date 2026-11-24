@@ -138,18 +138,31 @@ export interface SentinelConfig {
      * `ctx.sentinel.fingerprint.detections` and the evidence. @default []
      */
     ignoreRules: (keyof SentinelDetections)[]
+    /**
+     * Browser tokens read per IP address (IPv6 per /64), all protected routes
+     * together but the beacon, which has its own limit. Counted before the
+     * token is read: every token read stores a nonce, and the key is public,
+     * so a client could forge tokens to fill the limiter store. Above it,
+     * `block` answers a 429 and `count` logs, without reading the token.
+     * Raise it when many users share an IP. `false` turns it off. @default 30
+     */
+    maxTokensPerIp: number | false
+    /** @default '1 min' */
+    windowDuration: string | number
+    /** @default '10 mins' */
+    blockDuration: string | number
   }
   /**
    * Rate limit of the beacon route, per IP address (IPv6 per /64): one
    * beacon per page load, so a client far above it is flooding the route.
-   * In `count` mode a flood is logged as a match and the verdict line is
-   * skipped. In `block` mode the beacon answers 429 before reading the
+   * In `count` mode a flood is logged as a match, without reading the token
+   * nor logging a verdict. In `block` mode the beacon answers 429 before reading the
    * token: no decryption, no nonce written.
    */
   beacon: {
     /** Overrides the global mode. */
     mode?: SentinelMode
-    /** Beacons per IP address. `false` turns the counter off. @default 60 */
+    /** Beacons per IP address. `false` turns the counter off. @default 15 */
     maxPerIp: number | false
     /** @default '1 min' */
     windowDuration: string | number

@@ -56,10 +56,10 @@ export async function protectBeacon(sentinel: Sentinel, ctx: HttpContext) {
   // Flood let through in count mode: already logged as a match
   const flooding = sentinel.state(ctx).matches.some((match) => match.rule === 'beacon')
 
-  sentinel.state(ctx).observeOnly = true
-  await sentinel.check(ctx)
-
+  // Not read either: each token read stores a nonce
   if (!flooding) {
+    sentinel.state(ctx).observeOnly = true
+    await sentinel.check(ctx)
     sentinel.logBeacon(ctx, pageOf(ctx.request.input('page')))
   }
   ctx.response.noContent()

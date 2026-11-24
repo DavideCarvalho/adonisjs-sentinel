@@ -18,7 +18,9 @@ export default class SentinelResetLimits extends BaseCommand {
     startApp: true,
   }
 
-  @flags.string({ description: 'IP address to unblock (login, signup and beacon), IPv6 per /64' })
+  @flags.string({
+    description: 'IP address to unblock (login, signup, beacon and browser tokens), IPv6 per /64',
+  })
   declare ip?: string
 
   @flags.string({
@@ -59,6 +61,7 @@ export default class SentinelResetLimits extends BaseCommand {
         counters.push([sentinel.loginLimits('ip'), sentinel.limiterKey('login', mode, 'ip', ip)])
         counters.push([sentinel.signupLimits('ip'), sentinel.limiterKey('signup', mode, 'ip', ip)])
         counters.push([sentinel.beaconLimits(), sentinel.limiterKey('beacon', mode, 'ip', ip)])
+        counters.push([sentinel.tokenLimits(), sentinel.limiterKey('fingerprint', mode, 'ip', ip)])
       }
       if (account) {
         counters.push([

@@ -133,9 +133,12 @@ export default defineConfig({
     clockSkewMs: 300_000, // browser clocks are often wrong: tolerated both ways
     blockAiAgents: false,
     ignoreRules: [], // rules that never block, e.g. ['hasCDP']
+    maxTokensPerIp: 30, // per minute, see Bigger apps
+    windowDuration: '1 min',
+    blockDuration: '10 mins',
   },
   beacon: {
-    maxPerIp: 60, // per minute, see Beacon
+    maxPerIp: 15, // per minute, see Bigger apps
     windowDuration: '1 min',
     blockDuration: '10 mins',
   },
@@ -165,6 +168,19 @@ export const http = defineConfig({
   trustProxy: '10.0.0.0/8', // the network of your load balancer
 })
 ```
+
+### Bigger apps
+
+The limits per IP suit a small or medium app. Behind one IPv4 there may be an office, a school or a mobile CGNAT: with more traffic, raise the limits before switching to `block`, according to the `COUNT` lines of your logs.
+
+| Option                       | Default   | Counts, per IP (IPv6 per `/64`)                                       |
+| ---------------------------- | --------- | --------------------------------------------------------------------- |
+| `fingerprint.maxTokensPerIp` | 30/min    | Browser tokens on every protected route but the beacon, successes too |
+| `beacon.maxPerIp`            | 15/min    | Beacons, one per page load                                            |
+| `login.maxAttemptsPerIp`     | 50/15 min | Failed logins                                                         |
+| `signup.maxSignupsPerIp`     | 10/hour   | Successful signups                                                    |
+
+`maxTokensPerIp` counts every request, so watch it first: reaching it in `block` rejects everyone behind that IP for `blockDuration`. It stops forged tokens from filling the limiter store, where each token read leaves a nonce for 11 minutes: 10 times the limit is 10 times the nonces an IP can leave. Raise it further if you protect many routes with `middleware.sentinel()`.
 
 ## Skipping requests
 
@@ -258,7 +274,7 @@ The client only gets a generic message. Which counter was reached (IP, account, 
 
 | Error (server side)   | Sent to the client                                                 | Status | When                                                                      |
 | --------------------- | ------------------------------------------------------------------ | ------ | ------------------------------------------------------------------------- |
-| `E_TOO_MANY_ATTEMPTS` | `E_TOO_MANY_ATTEMPTS`, "Too many attempts. Please try again later" | 429    | Login or signup limit reached, with a `Retry-After` header                |
+| `E_TOO_MANY_ATTEMPTS` | `E_TOO_MANY_ATTEMPTS`, "Too many attempts. Please try again later" | 429    | Login, signup or browser token limit reached, with a `Retry-After` header |
 | `E_DISPOSABLE_EMAIL`  | `E_DISPOSABLE_EMAIL`, "This email address cannot be used"          | 422    | Signup with a disposable email                                            |
 | `E_BOT_DETECTED`      | `E_REQUEST_BLOCKED`, "Request blocked"                             | 403    | Missing, invalid, expired or replayed browser token, or automated browser |
 
@@ -407,12 +423,12 @@ sentinel.beacon('/_sentinel')
 
 The browser check never blocks the beacon, whatever the mode (an error would be flashed to the session of a real visitor): it answers `204` and logs one `info` line, `[Sentinel] BEACON clean`, `flagged hasUTCTimezone`, `bot hasWebdriver hasCDP` or `invalid E_FP_TOKEN_MISSING`, with the page, the `fsid`, the matched rules and their [evidence](#logging) when enabled. The client sends the `XSRF-TOKEN` cookie of AdonisJS as `X-XSRF-TOKEN`. Shield accepts it only with `csrf.enableXsrfCookie: true` in `config/shield.ts`: the Inertia starter kits set it, the hypermedia one does not, and the beacon then fails silently with a `302`. Page views without a beacon come from clients that do not run JavaScript, most scripts and crawlers.
 
-The route is public, so it is rate limited per IP (IPv6 per /64): 60 beacons per minute by default, far above one per page load, with room for visitors behind a NAT. Above the limit, `count` mode logs `[Sentinel] COUNT beacon E_TOO_MANY_ATTEMPTS (would have blocked)` instead of the verdict line, and `block` mode answers a bare `429` with `Retry-After` before reading the token: no decryption, no nonce written, nothing flashed. The rule has its own `mode`, so the beacon can stay in `count` while login is in `block`:
+The route is public, so it is rate limited per IP (IPv6 per /64): 15 beacons per minute by default, for one per page load. Above the limit, `count` mode logs `[Sentinel] COUNT beacon E_TOO_MANY_ATTEMPTS (would have blocked)` instead of the verdict line, without reading the token, and `block` mode answers a bare `429` with `Retry-After` before reading the token: no decryption, no nonce written, nothing flashed. The rule has its own `mode`, so the beacon can stay in `count` while login is in `block`:
 
 ```ts
 beacon: {
   mode: 'count', // the global mode otherwise
-  maxPerIp: 60, // false turns the limit off
+  maxPerIp: 15, // false turns the limit off
   windowDuration: '1 min',
   blockDuration: '10 mins',
 },
