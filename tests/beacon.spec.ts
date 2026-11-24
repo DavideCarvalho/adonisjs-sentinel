@@ -91,7 +91,7 @@ test.group('Beacon', () => {
 
     assert.lengthOf(logs, 1)
     assert.deepEqual(logs[0].fields.sentinel.evidence, {
-      hasHighCPUCount: { severity: 'high', cpuCount: 96 },
+      hasHighCPUCount: { severity: 'medium', cpuCount: 96 },
     })
   })
 

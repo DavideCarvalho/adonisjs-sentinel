@@ -56,7 +56,7 @@ test.group('Evidence', () => {
 
     assert.containSubset(matches[0].fields.sentinel.evidence, {
       hasWebdriver: { severity: 'high', webdriver: true },
-      hasHighCPUCount: { severity: 'high', cpuCount: 96 },
+      hasHighCPUCount: { severity: 'medium', cpuCount: 96 },
       // medium rules too, although they do not block
       hasUTCTimezone: { severity: 'medium', timezone: 'UTC' },
     })

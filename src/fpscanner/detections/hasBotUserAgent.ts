@@ -7,5 +7,6 @@ export function hasBotUserAgent(fingerprint: Fingerprint) {
     fingerprint.signals.contexts.webWorker.userAgent,
   ]
 
-  return userAgents.some((userAgent) => /bot|headless/i.test(userAgent.toLowerCase()))
+  // Not "bot" in CUBOT, a phone brand
+  return userAgents.some((userAgent) => /(?<!cu)bot|headless/i.test(userAgent))
 }

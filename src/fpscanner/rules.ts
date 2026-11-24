@@ -32,19 +32,23 @@ import type {
   FingerprintSignals,
 } from './types.js'
 
+/**
+ * Severities of upstream, except the screen and CPU rules: `medium` here,
+ * a real 800x600 window or a workstation with many threads must not block.
+ */
 const RULES: [
   name: keyof FastBotDetectionDetails,
   severity: DetectionSeverity,
   test: (fingerprint: Fingerprint) => boolean,
 ][] = [
-  ['headlessChromeScreenResolution', 'high', hasHeadlessChromeScreenResolution],
+  ['headlessChromeScreenResolution', 'medium', hasHeadlessChromeScreenResolution],
   ['hasWebdriver', 'high', hasWebdriver],
   ['hasWebdriverWritable', 'high', hasWebdriverWritable],
   ['hasSeleniumProperty', 'high', hasSeleniumProperty],
   ['hasCDP', 'high', hasCDP],
   ['hasPlaywright', 'high', hasPlaywright],
   ['hasImpossibleDeviceMemory', 'high', hasImpossibleDeviceMemory],
-  ['hasHighCPUCount', 'high', hasHighCPUCount],
+  ['hasHighCPUCount', 'medium', hasHighCPUCount],
   ['hasMissingChromeObject', 'high', hasMissingChromeObject],
   ['hasWebdriverIframe', 'high', hasWebdriverIframe],
   ['hasWebdriverWorker', 'high', hasWebdriverWorker],

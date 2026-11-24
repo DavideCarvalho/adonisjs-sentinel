@@ -224,13 +224,6 @@ test.group('Browser fingerprint', () => {
             'Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0'),
         'hasInconsistentEtsl',
       ],
-      [
-        (s) => {
-          s.device.screenResolution.width = 800
-          s.device.screenResolution.height = 600
-        },
-        'headlessChromeScreenResolution',
-      ],
     ]
 
     for (const [signals, rule] of cases) {
@@ -255,6 +248,50 @@ test.group('Browser fingerprint', () => {
       detected: true,
       severity: 'medium',
     })
+  })
+
+  test('an 800x600 window, many CPU threads: reported, not blocked', async ({ assert }) => {
+    const cases: [TokenInput['signals'], string][] = [
+      [
+        (s) => {
+          s.device.screenResolution.innerWidth = 800
+          s.device.screenResolution.innerHeight = 600
+        },
+        'headlessChromeScreenResolution',
+      ],
+      [(s) => (s.device.cpuCount = 128), 'hasHighCPUCount'],
+    ]
+
+    for (const [signals, rule] of cases) {
+      const { ctx, blocking } = await detectionsOf({ signals })
+      const detections = ctx.sentinel!.fingerprint!.detections
+      assert.deepEqual(blocking, [], rule)
+      assert.deepEqual(
+        detections[rule as keyof typeof detections],
+        { detected: true, severity: 'medium' },
+        rule
+      )
+    }
+  })
+
+  test('a CUBOT phone is not a bot, a declared bot is', async ({ assert }) => {
+    const withUserAgent = (userAgent: string) =>
+      detectionsOf({
+        signals: (s) => {
+          s.browser.userAgent = userAgent
+          s.contexts.iframe.userAgent = userAgent
+          s.contexts.webWorker.userAgent = userAgent
+        },
+      })
+    const ua = (device: string) =>
+      `Mozilla/5.0 (Linux; Android 10; ${device}) AppleWebKit/537.36 Chrome/140.0.0.0 Mobile Safari/537.36`
+
+    const phone = await withUserAgent(ua('CUBOT_X30'))
+    assert.notInclude(phone.blocking, 'hasBotUserAgent')
+    for (const bot of ['compatible; Googlebot/2.1', 'CUBOT_X30; AhrefsBot/7.0', 'HeadlessChrome']) {
+      const { blocking } = await withUserAgent(ua(bot))
+      assert.include(blocking, 'hasBotUserAgent', bot)
+    }
   })
 
   test('ignores a verdict sent by the browser', async ({ assert }) => {
