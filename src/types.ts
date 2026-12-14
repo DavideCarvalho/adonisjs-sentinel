@@ -133,12 +133,6 @@ export interface SentinelConfig {
      */
     clockSkewMs: number
     /**
-     * Also block pages driven by an AI agent (Codex, Comet, browser-use...).
-     * Best effort: they are found by the traces they leave in the page. They may act for a real user, so they are only
-     * reported by default. @default false
-     */
-    blockAiAgents: boolean
-    /**
      * Rules that never block, for a false positive of your app (`hasCDP` when
      * your users keep DevTools open). Still reported in
      * `ctx.sentinel.fingerprint.detections` and the evidence. @default []
@@ -262,8 +256,6 @@ export interface FingerprintPayload {
   nonce: string
   /** Signals of FPScanner, validated. */
   signals: FingerprintSignals
-  /** AI agents found in the page (Sentinel signal). */
-  agents: string[]
 }
 
 /**
@@ -275,8 +267,6 @@ export type SentinelDetections = FastBotDetectionDetails & {
   userAgentMismatch: DetectionRuleResult
   /** Half of the signals or more could not be read. */
   incompleteSignals: DetectionRuleResult
-  /** An AI agent is driving the page. Blocks with `blockAiAgents`. */
-  aiAgent: DetectionRuleResult
 }
 
 /**

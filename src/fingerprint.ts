@@ -66,22 +66,19 @@ export function parseFingerprint(token: string, key: string): FingerprintPayload
     return null
   }
 
-  const { time, nonce, signals, agents } = payload as Record<string, unknown>
+  const { time, nonce, signals } = payload as Record<string, unknown>
   const parsedSignals = parseSignals(signals)
   if (
     typeof time !== 'number' ||
     !Number.isFinite(time) ||
     typeof nonce !== 'string' ||
     !/^[A-Za-z0-9_-]{16,128}$/.test(nonce) ||
-    !Array.isArray(agents) ||
-    agents.length > 16 ||
-    !agents.every((agent) => typeof agent === 'string' && agent.length <= 64) ||
     !parsedSignals
   ) {
     return null
   }
 
-  return { time, nonce, signals: parsedSignals, agents }
+  return { time, nonce, signals: parsedSignals }
 }
 
 /**
@@ -103,7 +100,6 @@ export function detectBot(payload: FingerprintPayload, userAgent?: string) {
     },
     // Most signals blanked: a browser fills almost all of them
     incompleteSignals: { detected: unreadableShare(payload.signals) >= 0.5, severity: 'medium' },
-    aiAgent: { detected: payload.agents.length > 0, severity: 'medium' },
   }
 
   // Bounded by the shape checks already, capped in case a future signal is not

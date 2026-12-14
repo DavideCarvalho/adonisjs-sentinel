@@ -11,7 +11,6 @@ test.group('Browser client', () => {
     const payload = {
       time: Date.now(),
       nonce: '0123456789abcdef0123456789abcdef',
-      agents: ['codex'],
       signals: browserSignals((s) => (s.locale.languages.languages = ['fr-FR', 'é_🙂'])),
     }
     // Unknown fields are dropped
@@ -27,7 +26,7 @@ test.group('Browser client', () => {
     const parse = async (edit: Parameters<typeof browserSignals>[0]) =>
       parseFingerprint(
         await encryptPayload(
-          { time: Date.now(), nonce: 'a'.repeat(32), agents: [], signals: browserSignals(edit) },
+          { time: Date.now(), nonce: 'a'.repeat(32), signals: browserSignals(edit) },
           KEY
         ),
         KEY
@@ -43,7 +42,7 @@ test.group('Browser client', () => {
 
   test('compresses the signals to fit in a header', async ({ assert }) => {
     const token = await encryptPayload(
-      { time: Date.now(), nonce: 'a'.repeat(32), agents: [], signals: browserSignals() },
+      { time: Date.now(), nonce: 'a'.repeat(32), signals: browserSignals() },
       KEY
     )
     // nginx rejects header lines above 8 KB by default
@@ -60,7 +59,7 @@ test.group('Browser client', () => {
     const payload = {
       time: Date.now(),
       nonce: 'b'.repeat(32),
-      agents: [],
+
       signals: browserSignals(),
     }
     const token = await encryptPayload(payload, KEY)
@@ -71,7 +70,7 @@ test.group('Browser client', () => {
 
   test('refuses an empty key', async ({ assert }) => {
     await assert.rejects(
-      () => encryptPayload({ time: 0, nonce: 'x', agents: [], signals: browserSignals() }, ''),
+      () => encryptPayload({ time: 0, nonce: 'x', signals: browserSignals() }, ''),
       /must not be empty/
     )
   })

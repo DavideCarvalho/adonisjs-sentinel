@@ -134,14 +134,13 @@ export function createSentinel(options: SentinelClientOptions): SentinelClient {
 
   async function payload(): Promise<SentinelPayload> {
     const signals = await getSignals()
-    // A driver can attach after the page load: automation signals and agents are collected again
+    // A driver can attach after the page load: automation signals are collected again
     const live = await collectLiveSignals()
 
     return {
       time: Date.now(),
       nonce: createNonce(),
       signals: { ...signals, automation: live.automation },
-      agents: Array.isArray(live.agents) ? live.agents : [],
     }
   }
 

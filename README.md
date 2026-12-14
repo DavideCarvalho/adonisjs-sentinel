@@ -4,7 +4,7 @@ Anti-abuse middleware for AdonisJS 7, with no configuration once your limiter st
 
 - **Brute force:** failed logins limited per IP, per account and IP, and optionally per account overall. Attackers get a `429` before any password hashing, so a wave of 10,000 attempts does not burn your CPU on bcrypt/argon2.
 - **Fake accounts:** disposable email domains rejected (~10,000 domains, bundled, no API call), successful signups limited per IP.
-- **Headless browsers and AI agents (opt-in):** a browser client, built on [FPScanner](https://github.com/antoinevastel/fpscanner), sends the signals of the browser; the server runs the detection rules (Puppeteer, Playwright, Selenium, CDP, inconsistent fingerprints) and spots AI agents (Codex, Comet, browser-use...). It can add a counter per device (off by default), which follows a naive bot across IPs and accounts: one that changes its fingerprint escapes it.
+- **Headless browsers (opt-in):** a browser client, built on [FPScanner](https://github.com/antoinevastel/fpscanner), sends the signals of the browser; the server runs the detection rules (Puppeteer, Playwright, Selenium, CDP, inconsistent fingerprints). AI agents built on these tools are caught like any automated browser, but an agent that drives a real browser through an extension looks like a human to these rules: it is not detected yet. It can add a counter per device (off by default), which follows a naive bot across IPs and accounts: one that changes its fingerprint escapes it.
 
 **What to expect.** Without the browser client, Sentinel is rate limiting done right: atomic (parallel bursts cannot slip through), IPv6 counted per `/64`, no lockout of an account from another IP (with the default counters), nothing to write in your controllers. You could build it with [`@adonisjs/limiter`](https://docs.adonisjs.com/guides/security/rate-limiting) yourself. Credential stuffing over residential proxies (one attempt per account, one IP per attempt) gets through any per-IP or per-account limit: telling bots apart takes the browser client. Its signals also weigh on the counters ([weighted rate limiting](#weights)): a suspicious client runs out of attempts sooner than a human.
 
@@ -134,7 +134,6 @@ export default defineConfig({
     headerName: 'x-fp-token',
     maxAgeMs: 60_000,
     clockSkewMs: 300_000, // browser clocks are often wrong: tolerated both ways
-    blockAiAgents: false,
     ignoreRules: [], // rules that never block, e.g. ['hasCDP']
     maxTokensPerIp: 30, // per minute, see Bigger apps
     windowDuration: '1 min',
@@ -265,7 +264,7 @@ What Sentinel found is available on the context, in both modes:
 
 ```ts
 ctx.sentinel?.matches // [{ rule, code, reason, message, mode, details }]
-ctx.sentinel?.fingerprint // { fsid, time, nonce, signals, agents, detections: { hasCDP: { detected, severity }... } }
+ctx.sentinel?.fingerprint // { fsid, time, nonce, signals, detections: { hasCDP: { detected, severity }... } }
 
 if (ctx.sentinel?.matches.some((match) => match.mode === 'count')) {
   // observed but let through: ask for email verification, add a captcha...
@@ -333,7 +332,7 @@ Every decision is logged with the pino logger of AdonisJS (`ctx.logger`, so with
 }
 ```
 
-Browser check matches add `reason`, `fsid`, `detections` (the rules that matched) and `agents`. Every field sits under `sentinel`, so Loki's `json` parser gives flat labels. Keep them as parsed labels at query time: `ip`, `fsid` or `account` as stream labels would explode the cardinality of Loki.
+Browser check matches add `reason`, `fsid` and `detections` (the rules that matched). Every field sits under `sentinel`, so Loki's `json` parser gives flat labels. Keep them as parsed labels at query time: `ip`, `fsid` or `account` as stream labels would explode the cardinality of Loki.
 
 ```logql
 # Blocks per rule and reason
@@ -466,9 +465,9 @@ sentinel.installInertia(http, {
 
 Once enabled, every request to a protected route without a valid token gets a `403`. Each token is accepted once (its nonce is kept in the limiter store) and expires after 60 seconds: the client builds a new one for every request. The age is read from the browser clock, so 5 minutes of error are tolerated both ways (`clockSkewMs`): a wrong clock must not lock a real user out, and the nonce, not the age, stops replays.
 
-The client collects the signals of [FPScanner](https://github.com/antoinevastel/fpscanner) once per page (a Worker, an iframe, WebGL, codecs... up to a few seconds, started by `createSentinel`), and only sends raw signals: the server runs the 21 rules of FPScanner and computes the `fsid`. On top of them, Sentinel compares the user agent of the token with the `User-Agent` header (a token generated in a browser and sent by a script is caught), flags payloads with most signals blanked, and reports AI agents.
+The client collects the signals of [FPScanner](https://github.com/antoinevastel/fpscanner) once per page (a Worker, an iframe, WebGL, codecs... up to a few seconds, started by `createSentinel`), and only sends raw signals: the server runs the 21 rules of FPScanner and computes the `fsid`. On top of them, Sentinel compares the user agent of the token with the `User-Agent` header (a token generated in a browser and sent by a script is caught), and flags payloads with most signals blanked.
 
-Only `high` rules block (webdriver, CDP, Playwright, Selenium, context mismatches...). `low` and `medium` ones (SwiftShader, UTC timezone, 800x600 screen, more than 70 CPU threads, AI agent...) are only reported in `ctx.sentinel.fingerprint.detections` for your own scoring; set `fingerprint.blockAiAgents: true` to also block AI agents, which may act for a real user. Agent detection is best effort: it looks for the traces each agent leaves in the page, which can change or be hidden.
+Only `high` rules block (webdriver, CDP, Playwright, Selenium, context mismatches...). `low` and `medium` ones (SwiftShader, UTC timezone, 800x600 screen, more than 70 CPU threads...) are only reported in `ctx.sentinel.fingerprint.detections` for your own scoring.
 
 A rule that blocks real users of your app can be ignored with `fingerprint.ignoreRules`, for instance `['hasCDP']` when your users keep DevTools open, which counts as CDP. The rule is still reported in `detections` and in the [evidence](#logging), it just never blocks.
 

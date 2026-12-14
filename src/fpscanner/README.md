@@ -8,7 +8,6 @@ Browser signals and detection rules of [FPScanner](https://github.com/antoinevas
 | ------------------------------------ | ------------------------------------------------ | ----------------------------------------------------------- |
 | `client/fpscanner/signals/`          | Signal collectors (browser)                      | FPScanner `src/signals/`, without `nonce`, `time` and `url` |
 | `client/fpscanner/collect.ts`        | Collection of every signal                       | Rewrite of `collectFingerprint`                             |
-| `client/agents.ts`                   | AI agent markers                                 | Sentinel                                                    |
 | `src/fpscanner/detections/`          | The 21 detection rules (pure, run by the server) | FPScanner `src/detections/`                                 |
 | `src/fpscanner/rules.ts`             | Rule list and severities                         | Rewrite of `getDetectionRules`                              |
 | `src/fpscanner/fingerprint_id.ts`    | `fsid` (FS1 format), computed by the server      | `generateFingerprintScannerId`, unchanged                   |
@@ -19,7 +18,7 @@ Browser signals and detection rules of [FPScanner](https://github.com/antoinevas
 
 - **The server runs the rules and computes the fsid.** Upstream computes `fastBotDetection` in the browser, so anyone holding the (public) key can forge `false`.
 - **Key given at runtime** (`createSentinel({ key })`) instead of `npx fpscanner build`, which rewrites `node_modules/fpscanner/dist`. No `javascript-obfuscator`, `terser` or `ua-parser-js` in the dependencies of the app.
-- **Signals collected once per page**, automation signals and agents again for every token (upstream collects everything, ~1 to 3 s, for each token).
+- **Signals collected once per page**, automation signals again for every token (upstream collects everything, ~1 to 3 s, for each token).
 - **Nonce** of 128 bits from `crypto.getRandomValues` (upstream: `Math.random`, 11 characters), single use on the server.
 - **Compressed token** (deflate-raw): ~2.4 KB instead of ~8 KB, under the 8 KB header line limit of nginx. Upstream also stringifies the JSON twice.
 - `cdp`: `console.debug` instead of `console.log`, so visitors do not get an `Error` in their console. Still detected over CDP (checked with `Runtime.enable`).

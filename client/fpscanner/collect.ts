@@ -8,7 +8,6 @@
 import { ERROR } from '../../src/fpscanner/utils.js'
 import type { FingerprintSignals } from '../../src/fpscanner/types.js'
 import { ai } from './signals/ai.js'
-import { agents } from '../agents.js'
 import { browserExtensions } from './signals/browserExtensions.js'
 import { browserFeatures } from './signals/browserFeatures.js'
 import { canvas } from './signals/canvas.js'
@@ -61,7 +60,6 @@ export async function collectLiveSignals() {
       playwright: await collect(playwright),
       navigatorPropertyDescriptors: await collect(navigatorPropertyDescriptors),
     },
-    agents: (await collect(agents)) as string[] | typeof ERROR,
   }
 }
 

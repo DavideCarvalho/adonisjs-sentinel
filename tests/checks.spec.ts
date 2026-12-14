@@ -120,7 +120,7 @@ test.group('Browser fingerprint', () => {
   })
 
   test('rejects payloads with the wrong shape', async ({ assert }) => {
-    const valid = { time: Date.now(), nonce: 'a'.repeat(32), agents: [], signals: browserSignals() }
+    const valid = { time: Date.now(), nonce: 'a'.repeat(32), signals: browserSignals() }
     const withoutLanguages = browserSignals() as any
     delete withoutLanguages.locale.languages
     const nestedObject = browserSignals((s) => ((s.device as any).memory = { a: { b: 1 } }))
@@ -129,7 +129,6 @@ test.group('Browser fingerprint', () => {
       // Verdict of the old clients, without signals: forged in one line
       { time: Date.now(), nonce: valid.nonce, fsid: 'fs_1', fastBotDetection: false },
       { ...valid, nonce: undefined },
-      { ...valid, agents: 'none' },
       { ...valid, signals: withoutLanguages },
       { ...valid, signals: nestedObject },
       {
@@ -381,20 +380,6 @@ test.group('Browser fingerprint', () => {
 
     assert.deepEqual(blocking, [])
     assert.isTrue(ctx.sentinel!.fingerprint!.detections.incompleteSignals.detected)
-  })
-
-  test('reports AI agents, blocks them on demand', async ({ assert }) => {
-    const reported = await detectionsOf({ agents: ['codex'] })
-    assert.isTrue(reported.error)
-    assert.deepEqual(reported.blocking, [])
-    assert.isTrue(reported.ctx.sentinel!.fingerprint!.detections.aiAgent.detected)
-    assert.deepEqual(reported.ctx.sentinel!.fingerprint!.agents, ['codex'])
-
-    const { error } = await check(
-      withFingerprint({ fingerprint: { blockAiAgents: true } }),
-      createContext({ headers: { 'x-fp-token': await fingerprintToken({ agents: ['comet'] }) } })
-    )
-    assert.equal(error.reason, 'E_BOT_DETECTED')
   })
 
   test('reads a custom header', async ({ assert }) => {

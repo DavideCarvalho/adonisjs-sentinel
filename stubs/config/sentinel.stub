@@ -58,8 +58,6 @@ const sentinelConfig = defineConfig({
   fingerprint: {
     enabled: false,
     encryptionKey: env.get('SENTINEL_FINGERPRINT_KEY', ''),
-    // Also block pages driven by an AI agent (only reported by default)
-    blockAiAgents: false,
     // Browser tokens read per IP and per minute, so forged tokens cannot fill
     // the limiter store. Big app, or many users behind one IP: raise it
     maxTokensPerIp: 30,
