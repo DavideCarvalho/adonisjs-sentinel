@@ -4,7 +4,6 @@
  * change with the agents, keep them in sync with each release.
  */
 const AGENT_MARKERS: [agent: string, found: () => boolean][] = [
-  ['claude', () => document.getElementById('claude-agent-animation-styles') !== null],
   ['codex', () => document.getElementById('codex-agent-overlay-root') !== null],
   ['comet', () => document.getElementById('pplx-agent-0_0-overlay-stop-button') !== null],
   [

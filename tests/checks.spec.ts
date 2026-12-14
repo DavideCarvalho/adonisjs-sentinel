@@ -384,11 +384,11 @@ test.group('Browser fingerprint', () => {
   })
 
   test('reports AI agents, blocks them on demand', async ({ assert }) => {
-    const reported = await detectionsOf({ agents: ['claude'] })
+    const reported = await detectionsOf({ agents: ['codex'] })
     assert.isTrue(reported.error)
     assert.deepEqual(reported.blocking, [])
     assert.isTrue(reported.ctx.sentinel!.fingerprint!.detections.aiAgent.detected)
-    assert.deepEqual(reported.ctx.sentinel!.fingerprint!.agents, ['claude'])
+    assert.deepEqual(reported.ctx.sentinel!.fingerprint!.agents, ['codex'])
 
     const { error } = await check(
       withFingerprint({ fingerprint: { blockAiAgents: true } }),

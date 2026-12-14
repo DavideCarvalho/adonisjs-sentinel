@@ -133,9 +133,8 @@ export interface SentinelConfig {
      */
     clockSkewMs: number
     /**
-     * Also block pages driven by an AI agent (Claude in Chrome, Codex,
-     * Comet, browser-use...). Best effort: they are found by the traces they
-     * leave in the page. They may act for a real user, so they are only
+     * Also block pages driven by an AI agent (Codex, Comet, browser-use...).
+     * Best effort: they are found by the traces they leave in the page. They may act for a real user, so they are only
      * reported by default. @default false
      */
     blockAiAgents: boolean

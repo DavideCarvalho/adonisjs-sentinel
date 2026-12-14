@@ -116,7 +116,7 @@ test.group('Evidence', () => {
     const payload = {
       time: Date.now(),
       nonce: 'n'.repeat(32),
-      agents: ['claude'],
+      agents: ['codex'],
       signals: browserSignals(),
     }
     const { detections } = detectBot(payload, USER_AGENT)

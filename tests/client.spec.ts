@@ -11,7 +11,7 @@ test.group('Browser client', () => {
     const payload = {
       time: Date.now(),
       nonce: '0123456789abcdef0123456789abcdef',
-      agents: ['claude'],
+      agents: ['codex'],
       signals: browserSignals((s) => (s.locale.languages.languages = ['fr-FR', 'é_🙂'])),
     }
     // Unknown fields are dropped

@@ -108,7 +108,7 @@ test.group('Logging', () => {
   test('detected bots log the rules, the fsid and the agents', async ({ assert }) => {
     const sentinel = createSentinel({ fingerprint: { enabled: true, encryptionKey: KEY } })
     const token = await fingerprintToken({
-      agents: ['claude'],
+      agents: ['codex'],
       signals: (s) => (s.automation.webdriver = true),
     })
     const { logs } = await attempt(sentinel, { headers: { 'x-fp-token': token } })
@@ -116,7 +116,7 @@ test.group('Logging', () => {
     const fields = matches(logs)[0].fields.sentinel
     assert.equal(fields.reason, 'E_BOT_DETECTED')
     assert.include(fields.detections, 'hasWebdriver')
-    assert.deepEqual(fields.agents, ['claude'])
+    assert.deepEqual(fields.agents, ['codex'])
     assert.match(fields.fsid, /^FS1_/)
   })
 
