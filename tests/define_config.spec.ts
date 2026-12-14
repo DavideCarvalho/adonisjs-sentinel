@@ -46,6 +46,30 @@ test.group('defineConfig', () => {
     )
   })
 
+  test('durations are parsed at boot, not on the first request', ({ assert }) => {
+    const config = defineConfig({
+      login: { windowDuration: '1h', blockDuration: 90 },
+      signup: { deviceWindowDuration: '2 days' },
+    })
+    assert.equal(config.login.windowDuration, '1h')
+    assert.equal(config.login.blockDuration, 90)
+
+    assert.throws(
+      () => defineConfig({ signup: { blockDuration: '30 minz' } }),
+      /signup\.blockDuration: invalid duration "30 minz"/
+    )
+    assert.throws(
+      () => defineConfig({ signup: { deviceWindowDuration: '1 jour' } }),
+      /signup\.deviceWindowDuration/
+    )
+    assert.throws(() => defineConfig({ login: { windowDuration: '' } }), /login\.windowDuration/)
+    assert.throws(
+      () => defineConfig({ fingerprint: { windowDuration: 'soon' } }),
+      /fingerprint\.windowDuration/
+    )
+    assert.throws(() => defineConfig({ beacon: { blockDuration: -5 } }), /beacon\.blockDuration/)
+  })
+
   test('requires a key when fingerprint is enabled', ({ assert }) => {
     assert.throws(
       () => defineConfig({ fingerprint: { enabled: true } }),

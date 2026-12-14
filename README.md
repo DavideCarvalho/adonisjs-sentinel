@@ -156,6 +156,8 @@ export default defineConfig({
 })
 ```
 
+Durations are read like in `@adonisjs/limiter`: seconds, or an expression such as `'15 mins'`, `'1 hour'` or `'1h'`. They are checked when the app boots: a typo such as `'30 minz'` stops the boot instead of failing the first request on that route.
+
 ### Behind a proxy or a load balancer
 
 Every limit is keyed on `request.ip()`. Behind nginx, Cloudflare or a cloud load balancer, configure [`trustProxy`](https://docs.adonisjs.com/guides/basics/request#trusting-proxy-servers) in `config/app.ts`, or every visitor shares the IP of the proxy and gets blocked together.

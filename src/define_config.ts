@@ -1,3 +1,4 @@
+import string from '@adonisjs/core/helpers/string'
 import type { SentinelConfig, SentinelConfigInput } from './types.js'
 
 /**
@@ -83,11 +84,46 @@ export function defineConfig(config: SentinelConfigInput = {}): SentinelConfig {
     }
   }
 
+  // @adonisjs/limiter parses durations on the first request that uses them:
+  // a typo would answer a 500 on that route only, after a clean boot
+  const durations = {
+    'login.windowDuration': resolved.login.windowDuration,
+    'login.blockDuration': resolved.login.blockDuration,
+    'signup.windowDuration': resolved.signup.windowDuration,
+    'signup.deviceWindowDuration': resolved.signup.deviceWindowDuration,
+    'signup.blockDuration': resolved.signup.blockDuration,
+    'fingerprint.windowDuration': resolved.fingerprint.windowDuration,
+    'fingerprint.blockDuration': resolved.fingerprint.blockDuration,
+    'beacon.windowDuration': resolved.beacon.windowDuration,
+    'beacon.blockDuration': resolved.beacon.blockDuration,
+  }
+  for (const [name, duration] of Object.entries(durations)) {
+    assertDuration(name, duration, name.endsWith('.blockDuration') ? 0 : 1)
+  }
+
   if (resolved.fingerprint.enabled && !resolved.fingerprint.encryptionKey) {
     throw new Error('[Sentinel] fingerprint.encryptionKey is required when fingerprint is enabled')
   }
 
   return resolved
+}
+
+/**
+ * A duration as @adonisjs/limiter reads it ('15 mins', '1h', or seconds),
+ * of `min` seconds or more. A block of 0 only blocks until the window ends.
+ */
+function assertDuration(name: string, duration: string | number, min: number) {
+  let seconds: number
+  try {
+    seconds = string.seconds.parse(duration)
+  } catch {
+    seconds = Number.NaN
+  }
+  if (!Number.isFinite(seconds) || seconds < min) {
+    throw new Error(
+      `[Sentinel] ${name}: invalid duration ${JSON.stringify(duration)}. Use seconds or an expression like '15 mins', '1 hour', '1h'`
+    )
+  }
 }
 
 /**

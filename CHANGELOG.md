@@ -20,3 +20,4 @@ First public version.
 - Structured logs with hashed accounts, optional evidence of the matched rules.
 - Memory fallback when the limiter store fails.
 - `sentinel:reset-limits` command.
+- Options checked when the app boots: weights, fingerprint key and durations.
