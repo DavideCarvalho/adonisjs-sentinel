@@ -90,6 +90,57 @@ test.group('Signup', () => {
     assert.instanceOf(error, E_TOO_MANY_ATTEMPTS)
   })
 
+  test('limits failed signups per IP: email enumeration', async ({ assert }) => {
+    const sentinel = createSentinel({ signup: { maxFailedSignupsPerIp: 3 } })
+    for (let i = 0; i < 3; i++) {
+      const { ctx, run: next } = signup(sentinel, `taken${i}@gmail.com`, undefined, {
+        status: 302,
+      })
+      fakeSession(ctx, { errorsBag: { email: 'The email has already been taken' } })
+      assert.isTrue(await next())
+    }
+
+    const { ctx, run: next } = signup(sentinel, 'jane@gmail.com')
+    const error = await next().catch((e) => e)
+    assert.instanceOf(error, E_TOO_MANY_ATTEMPTS)
+    assert.deepInclude(ctx.sentinel!.matches[0].details, { limit: 'failedIp' })
+    assert.isTrue(await signup(sentinel, 'jane@gmail.com', '198.51.100.1').run())
+  })
+
+  test('30 failed signups per IP by default', async ({ assert }) => {
+    const sentinel = createSentinel()
+    for (let i = 0; i < 30; i++) {
+      assert.isTrue(await signup(sentinel, `u${i}@gmail.com`, undefined, { status: 422 }).run())
+    }
+    const error = await signup(sentinel, 'u30@gmail.com', undefined, { status: 422 })
+      .run()
+      .catch((e) => e)
+    assert.instanceOf(error, E_TOO_MANY_ATTEMPTS)
+  })
+
+  test('created accounts give their failure point back', async ({ assert }) => {
+    const sentinel = createSentinel({
+      signup: { maxSignupsPerIp: 10, maxFailedSignupsPerIp: 2 },
+    })
+    for (let i = 0; i < 5; i++) {
+      assert.isTrue(await signup(sentinel, `user${i}@gmail.com`).run())
+    }
+    assert.isTrue(await signup(sentinel, 'a@gmail.com', undefined, { status: 422 }).run())
+    assert.isTrue(await signup(sentinel, 'b@gmail.com', undefined, { status: 422 }).run())
+
+    const error = await signup(sentinel, 'c@gmail.com')
+      .run()
+      .catch((e) => e)
+    assert.instanceOf(error, E_TOO_MANY_ATTEMPTS)
+  })
+
+  test('maxFailedSignupsPerIp: false turns the failure counter off', async ({ assert }) => {
+    const sentinel = createSentinel({ signup: { maxFailedSignupsPerIp: false } })
+    for (let i = 0; i < 40; i++) {
+      assert.isTrue(await signup(sentinel, `u${i}@gmail.com`, undefined, { status: 422 }).run())
+    }
+  })
+
   test('session forms: a redirect back with flashed errors is a failure', async ({ assert }) => {
     const sentinel = createSentinel({ signup: { maxSignupsPerIp: 1 } })
     for (let i = 0; i < 3; i++) {

@@ -45,6 +45,8 @@ const sentinelConfig = defineConfig({
     blockDisposableEmails: true,
     // Successful signups per IP. Not 1 or 2: an IPv4 is often shared (CGNAT, NAT)
     maxSignupsPerIp: 10,
+    // Failed signups per IP (email already taken...): stops email enumeration
+    maxFailedSignupsPerIp: 30,
     windowDuration: '1 hour',
     blockDuration: '1 hour',
   },

@@ -86,7 +86,9 @@ Do not test `ctx.auth.use('web').user` instead: with `silent_auth`, it is also s
 
 ### Signup
 
-Disposable emails get a `422`, and an IP can create 10 accounts per hour (then blocked 1 hour): not fewer, an IPv4 is often shared by many people. Only successful signups count: a validation error gives the point back, like a failed login does (same success check, `signup.isSuccessful` to override it). With the browser client, `maxSignupsPerDevice` (with `deviceWindowDuration`) also limits signups per device. Off by default, like `maxAttemptsPerDevice`: the device id (`fsid`) is computed from browser signals, so devices of the same model share it and a third party could block them all, while a bot can change its own at will.
+Disposable emails get a `422`, and an IP can create 10 accounts per hour (then blocked 1 hour): not fewer, an IPv4 is often shared by many people. Only successful signups count: a validation error gives the point back, like a failed login does (same success check, `signup.isSuccessful` to override it).
+
+Failed signups have their own counter: 30 per IP and per hour (`maxFailedSignupsPerIp`), then the IP is blocked 1 hour. A signup form often tells whether an email already has an account ("The email has already been taken"): without this counter, a bot could test emails one after the other for free. 30 leaves room for the typos of a whole office. A neutral message in your app ("check your inbox") is the real fix, the counter keeps it from running at scale. With the browser client, `maxSignupsPerDevice` (with `deviceWindowDuration`) also limits signups per device. Off by default, like `maxAttemptsPerDevice`: the device id (`fsid`) is computed from browser signals, so devices of the same model share it and a third party could block them all, while a bot can change its own at will.
 
 `blockDisposableEmails: false` lets disposable emails through, but each one costs 3 signups (`weights.disposableEmail`). You can also use the VineJS rule in your validators:
 
@@ -120,6 +122,7 @@ export default defineConfig({
     emailField: 'email',
     blockDisposableEmails: true,
     maxSignupsPerIp: 10,
+    maxFailedSignupsPerIp: 30,
     windowDuration: '1 hour',
     maxSignupsPerDevice: false, // e.g. 3, with the browser client
     deviceWindowDuration: '24 hours',
@@ -175,12 +178,13 @@ export const http = defineConfig({
 
 The limits per IP suit a small or medium app. Behind one IPv4 there may be an office, a school or a mobile CGNAT: with more traffic, raise the limits before switching to `block`, according to the `COUNT` lines of your logs.
 
-| Option                       | Default   | Counts, per IP (IPv6 per `/64`)                                       |
-| ---------------------------- | --------- | --------------------------------------------------------------------- |
-| `fingerprint.maxTokensPerIp` | 30/min    | Browser tokens on every protected route but the beacon, successes too |
-| `beacon.maxPerIp`            | 30/min    | Beacons, one per page load                                            |
-| `login.maxAttemptsPerIp`     | 50/15 min | Failed logins                                                         |
-| `signup.maxSignupsPerIp`     | 10/hour   | Successful signups                                                    |
+| Option                         | Default   | Counts, per IP (IPv6 per `/64`)                                       |
+| ------------------------------ | --------- | --------------------------------------------------------------------- |
+| `fingerprint.maxTokensPerIp`   | 30/min    | Browser tokens on every protected route but the beacon, successes too |
+| `beacon.maxPerIp`              | 30/min    | Beacons, one per page load                                            |
+| `login.maxAttemptsPerIp`       | 50/15 min | Failed logins                                                         |
+| `signup.maxSignupsPerIp`       | 10/hour   | Successful signups                                                    |
+| `signup.maxFailedSignupsPerIp` | 30/hour   | Failed signups                                                        |
 
 `maxTokensPerIp` counts every request, so watch it first: reaching it in `block` rejects everyone behind that IP for `blockDuration`. It stops forged tokens from filling the limiter store, where each token read leaves a nonce for 11 minutes: 10 times the limit is 10 times the nonces an IP can leave. Raise it further if you protect many routes with `middleware.sentinel()`.
 

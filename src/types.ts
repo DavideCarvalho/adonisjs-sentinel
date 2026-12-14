@@ -86,6 +86,13 @@ export interface SentinelConfig {
     blockDisposableEmails: boolean
     /** Successful signups per IP address. `false` turns the counter off. @default 10 */
     maxSignupsPerIp: number | false
+    /**
+     * Failed signups per IP address, in the same window: email already
+     * taken, validation errors... Stops email enumeration through the
+     * signup form, which the success counter gives back. `false` turns
+     * the counter off. @default 30
+     */
+    maxFailedSignupsPerIp: number | false
     /** @default '1 hour' */
     windowDuration: string | number
     /**

@@ -1,11 +1,17 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import type { NextFn } from '@adonisjs/core/types/http'
 import { E_DISPOSABLE_EMAIL } from '../errors.js'
-import type { Counter, Sentinel } from '../sentinel.js'
+import type { Counter, Sentinel, SignupCounter } from '../sentinel.js'
+
+interface SignupCounterEntry extends Counter {
+  /** The signups the counter keeps: created accounts, or failed attempts. */
+  counts: 'success' | 'failure'
+}
 
 /**
- * Fake account protection of the signup route: disposable emails, and
- * successful signups per IP and per device.
+ * Fake account protection of the signup route: disposable emails,
+ * successful signups per IP and per device, and failed signups per IP
+ * (email enumeration).
  */
 export async function protectSignup(sentinel: Sentinel, ctx: HttpContext, next: NextFn) {
   const config = sentinel.config.signup
@@ -16,31 +22,57 @@ export async function protectSignup(sentinel: Sentinel, ctx: HttpContext, next: 
     sentinel.enforce(ctx, 'signup', new E_DISPOSABLE_EMAIL(), { domain })
   }
 
-  const ipOptions = sentinel.signupLimits('ip')
-  const deviceOptions = sentinel.signupLimits('device')
+  const ip = sentinel.ipIdentity(ctx.request.ip())
   const fsid = sentinel.state(ctx).fingerprint?.fsid
-  const counters: Counter[] = []
-  if (ipOptions) {
-    counters.push({
-      options: ipOptions,
-      key: sentinel.limiterKey('signup', mode, 'ip', sentinel.ipIdentity(ctx.request.ip())),
+  const candidates: {
+    name: SignupCounter
+    parts?: string[]
+    message: string
+    details: Record<string, unknown>
+    counts: SignupCounterEntry['counts']
+  }[] = [
+    {
+      name: 'ip',
+      parts: ['ip', ip],
       message: 'Too many signups from this IP address',
       details: { limit: 'ip' },
-    })
-  }
-  if (deviceOptions && fsid) {
-    counters.push({
-      options: deviceOptions,
-      key: sentinel.limiterKey('signup', mode, 'device', sentinel.keyPart(fsid)),
+      counts: 'success',
+    },
+    {
+      name: 'failedIp',
+      parts: ['failed-ip', ip],
+      message: 'Too many failed signups from this IP address',
+      details: { limit: 'failedIp' },
+      counts: 'failure',
+    },
+    {
+      name: 'device',
+      parts: fsid ? ['device', sentinel.keyPart(fsid)] : undefined,
       message: 'Too many signups from this device',
       details: { limit: 'device', fsid },
-    })
+      counts: 'success',
+    },
+  ]
+
+  const counters: SignupCounterEntry[] = []
+  for (const { name, parts, message, details, counts } of candidates) {
+    const options = sentinel.signupLimits(name)
+    if (parts && options) {
+      counters.push({
+        options,
+        key: sentinel.limiterKey('signup', mode, ...parts),
+        message,
+        details,
+        counts,
+      })
+    }
   }
 
   /**
    * Reserve the points before the controller, so parallel bursts cannot
-   * slip through, and give them back when the signup failed: only created
-   * accounts count, a typo in the form does not. A disposable email that
+   * slip through, then give back those of the counters the outcome does not
+   * concern: a created account frees its failure point, a failed signup
+   * (typo, email already taken) its success points. A disposable email that
    * was let through costs more, unless the counters only observe.
    */
   const weight = Math.max(
@@ -62,8 +94,8 @@ export async function protectSignup(sentinel: Sentinel, ctx: HttpContext, next: 
     counters,
     account: ctx.request.input(config.emailField),
   })
-  if (!success) {
-    for (const counter of counters) {
+  for (const counter of counters) {
+    if (counter.counts !== (success ? 'success' : 'failure')) {
       await sentinel.afterResponse(() =>
         sentinel.limiter(counter.options).decrement(counter.key, sentinel.amount(counter, weight))
       )

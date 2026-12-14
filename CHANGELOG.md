@@ -9,7 +9,8 @@ First public version.
 
 - `middleware.sentinel('login' | 'signup')`: failed logins and successful
   signups limited before the controller runs, per IP, per account and IP, and
-  optionally per account and per device. Weighted attempts.
+  optionally per account and per device. Failed signups limited per IP
+  (email enumeration). Weighted attempts.
 - Disposable emails rejected on signup, and the `notDisposable()` VineJS rule.
   The list is bundled: no network call.
 - Browser check (opt-in), built on FPScanner 1.0.8: rules run on the server,

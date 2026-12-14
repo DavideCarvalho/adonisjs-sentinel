@@ -64,7 +64,7 @@ export interface LimiterManagerLike {
 }
 
 export type LoginCounter = 'ip' | 'accountAndIp' | 'account' | 'device'
-export type SignupCounter = 'ip' | 'device'
+export type SignupCounter = 'ip' | 'failedIp' | 'device'
 
 /**
  * A rate limit counter of a protected route.
@@ -174,13 +174,17 @@ export class Sentinel {
    */
   signupLimits(counter: SignupCounter): LimiterConsumptionOptions | undefined {
     const config = this.config.signup
-    const requests = counter === 'ip' ? config.maxSignupsPerIp : config.maxSignupsPerDevice
+    const requests = {
+      ip: config.maxSignupsPerIp,
+      failedIp: config.maxFailedSignupsPerIp,
+      device: config.maxSignupsPerDevice,
+    }[counter]
     if (requests === false) {
       return undefined
     }
     return {
       requests,
-      duration: counter === 'ip' ? config.windowDuration : config.deviceWindowDuration,
+      duration: counter === 'device' ? config.deviceWindowDuration : config.windowDuration,
       blockDuration: config.blockDuration,
     }
   }
