@@ -57,6 +57,8 @@ const sentinelConfig = defineConfig({
    */
   fingerprint: {
     enabled: false,
+    // Generate one with: openssl rand -hex 32
+    // The browser client needs the same value (VITE_SENTINEL_FINGERPRINT_KEY)
     encryptionKey: env.get('SENTINEL_FINGERPRINT_KEY', ''),
     // Browser tokens read per IP and per minute, so forged tokens cannot fill
     // the limiter store. Big app, or many users behind one IP: raise it

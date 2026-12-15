@@ -103,7 +103,9 @@ export function defineConfig(config: SentinelConfigInput = {}): SentinelConfig {
   }
 
   if (resolved.fingerprint.enabled && !resolved.fingerprint.encryptionKey) {
-    throw new Error('[Sentinel] fingerprint.encryptionKey is required when fingerprint is enabled')
+    throw new Error(
+      '[Sentinel] fingerprint.encryptionKey is required when fingerprint is enabled. Generate one with "openssl rand -hex 32" and set it as SENTINEL_FINGERPRINT_KEY'
+    )
   }
 
   return resolved

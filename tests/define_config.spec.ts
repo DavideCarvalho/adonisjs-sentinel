@@ -73,7 +73,7 @@ test.group('defineConfig', () => {
   test('requires a key when fingerprint is enabled', ({ assert }) => {
     assert.throws(
       () => defineConfig({ fingerprint: { enabled: true } }),
-      /encryptionKey is required/
+      /encryptionKey is required.+openssl rand -hex 32.+SENTINEL_FINGERPRINT_KEY/
     )
   })
 
