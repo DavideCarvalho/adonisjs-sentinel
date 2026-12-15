@@ -17,7 +17,8 @@ First public version.
   single use tokens, limited per IP before they are read,
   `ignoreRules` for the rules that must not block. Client for fetch, axios and Inertia 3.
 - Beacon route (experimental): one verdict per page load, rate limited per IP.
-- `count` mode by default, `block` globally or per rule, `skip` hook.
+- `count` mode by default, `block` globally or per rule, `skip` hook. The
+  generated config keeps the browser check in `count` until you remove the line.
 - Structured logs with hashed accounts, optional evidence of the matched rules.
 - Memory fallback when the limiter store fails.
 - `sentinel:reset-limits` command.

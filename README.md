@@ -214,7 +214,7 @@ In `count` mode, matches are logged (`[Sentinel] COUNT login E_TOO_MANY_ATTEMPTS
 2. Read what would have been blocked ([LogQL examples](#logging)): for each rule, are these real users? Check their accounts, the IPs (a NAT, an office) and the matched detections.
 3. Fix the false positives: raise a limit, set a counter to `false`, add a detection rule to `fingerprint.ignoreRules`, or `skip` a request you can identify safely.
 4. Switch one rule at a time, login and signup first, the browser check last: `login: { mode: 'block' }`.
-5. Once every rule is in `block` without complaints, set `SENTINEL_MODE=block` and remove the overrides. To go back, set `count` again and restart.
+5. Once every rule is in `block` without complaints, set `SENTINEL_MODE=block` and remove the overrides, `fingerprint.mode: 'count'` of the generated config included. To go back, set `count` again and restart.
 
 In the tests of your app, keep `SENTINEL_MODE=count` in `.env.test`, or a suite that logs in often gets blocked.
 
@@ -390,13 +390,16 @@ Enable the fingerprint, with a key of your own (the key of the examples is refus
 ```ts
 fingerprint: {
   enabled: true,
+  mode: 'count', // already in the generated config, remove it to enforce
   encryptionKey: env.get('SENTINEL_FINGERPRINT_KEY'), // openssl rand -hex 32
 }
 ```
 
+The generated `config/sentinel.ts` keeps the browser check in `count`: **it blocks no bot, even with `SENTINEL_MODE=block`**, until you remove that line. Without the line, it follows the global mode.
+
 The client needs the same value: expose it to the frontend build, with Vite as `VITE_SENTINEL_FINGERPRINT_KEY`.
 
-> **Classic HTML forms get a `403`.** The token is a request header, which a plain `<form method="POST">` cannot send. With the check in `block`, every form of the hypermedia starter kit on a protected route is rejected. Submit those forms with `sentinel.fetch`, or keep `fingerprint: { mode: 'count' }`. The same goes for clients that are not browsers (mobile apps, API consumers).
+> **Classic HTML forms get a `403`.** The token is a request header, which a plain `<form method="POST">` cannot send. With the check in `block`, every form of the hypermedia starter kit on a protected route is rejected. Submit those forms with `sentinel.fetch`, or keep `mode: 'count'`. The same goes for clients that are not browsers (mobile apps, API consumers).
 
 Then send the token from your frontend:
 

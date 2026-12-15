@@ -5,7 +5,8 @@ import env from '#start/env'
 import { defineConfig } from '@maximemrf/adonisjs-sentinel'
 
 /**
- * Every option is optional: the values below are the defaults.
+ * Every option is optional: the values below are the defaults,
+ * except fingerprint.mode.
  * Docs: https://github.com/MaximeMRF/adonisjs-sentinel
  */
 const sentinelConfig = defineConfig({
@@ -53,10 +54,13 @@ const sentinelConfig = defineConfig({
 
   /**
    * Bot detection with the browser client (@maximemrf/adonisjs-sentinel/client).
-   * Every request without its token is rejected once enabled.
+   * Once enabled and in 'block', every request without its token is rejected.
    */
   fingerprint: {
     enabled: false,
+    // Only logs, even when the global mode is 'block': classic HTML forms cannot
+    // send the token. Remove this line once your logs show that your users send it
+    mode: 'count',
     // Generate one with: openssl rand -hex 32
     // The browser client needs the same value (VITE_SENTINEL_FINGERPRINT_KEY)
     encryptionKey: env.get('SENTINEL_FINGERPRINT_KEY', ''),
