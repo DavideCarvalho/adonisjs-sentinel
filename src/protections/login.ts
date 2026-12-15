@@ -1,5 +1,6 @@
 import type { HttpContext } from '@adonisjs/core/http'
 import type { NextFn } from '@adonisjs/core/types/http'
+import { E_TOO_MANY_ATTEMPTS } from '../errors.js'
 import type { Counter, LoginCounter, Sentinel } from '../sentinel.js'
 
 /**
@@ -83,8 +84,24 @@ export async function protectLogin(sentinel: Sentinel, ctx: HttpContext, next: N
    * Suspicious requests (rules matched in count mode) cost more points.
    */
   const weight = sentinel.weight(ctx, 'login')
-  for (const counter of counters) {
-    await sentinel.consume(ctx, 'login', counter, sentinel.amount(counter, weight))
+  const reserved: LoginCounterEntry[] = []
+  try {
+    for (const counter of counters) {
+      await sentinel.consume(ctx, 'login', counter, sentinel.amount(counter, weight))
+      reserved.push(counter)
+    }
+  } catch (error) {
+    // Refused before any password was checked: the counters already charged
+    // get their points back. Otherwise a client blocked on one account that
+    // keeps retrying would end up blocking everyone behind its IP
+    if (error instanceof E_TOO_MANY_ATTEMPTS) {
+      for (const counter of reserved) {
+        await sentinel.afterResponse(() =>
+          sentinel.limiter(counter.options).decrement(counter.key, sentinel.amount(counter, weight))
+        )
+      }
+    }
+    throw error
   }
 
   /**

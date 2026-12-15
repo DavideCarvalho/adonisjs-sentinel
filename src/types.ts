@@ -64,7 +64,7 @@ export interface SentinelConfig {
     maxAttemptsPerDevice: number | false
     /** @default '15 mins' */
     windowDuration: string | number
-    /** @default '30 mins' */
+    /** @default '15 mins' */
     blockDuration: string | number
     /**
      * Tells a successful login from a failed one, once the controller ran.

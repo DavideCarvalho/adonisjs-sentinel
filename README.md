@@ -45,12 +45,12 @@ Points are reserved on every counter before the controller runs. Successful logi
 
 | Counter                             | Option                       | Default                            |
 | ----------------------------------- | ---------------------------- | ---------------------------------- |
-| Failed logins per IP                | `maxAttemptsPerIp`           | 50 per 15 min, then blocked 30 min |
-| Failed logins per account, per IP   | `maxAttemptsPerAccountAndIp` | 5 per 15 min, then blocked 30 min  |
+| Failed logins per IP                | `maxAttemptsPerIp`           | 50 per 15 min, then blocked 15 min |
+| Failed logins per account, per IP   | `maxAttemptsPerAccountAndIp` | 5 per 15 min, then blocked 15 min  |
 | Failed logins per account, every IP | `maxAttemptsPerAccount`      | Off (`false`)                      |
 | Failed logins per device            | `maxAttemptsPerDevice`       | Off (`false`), browser client only |
 
-The IP counter covers every account together, so it stays high: behind a mobile CGNAT, an office NAT or a VPN, hundreds of users share one IPv4, and their failures would block a good password (the points are reserved before the controller checks it). It slows down one IP trying many accounts. IPv6 is counted per `/64`, one subscriber.
+The IP counter covers every account together, so it stays high: behind a mobile CGNAT, an office NAT or a VPN, hundreds of users share one IPv4, and their failures would block a good password (the points are reserved before the controller checks it). It slows down one IP trying many accounts. An attempt refused by another counter checks no password, so it costs the IP nothing: an app retrying an old password for Jane does not end up blocking her whole office. IPv6 is counted per `/64`, one subscriber.
 
 The account counter is scoped to the IP: someone typing wrong passwords for `jane@example.com` from another IP blocks themselves, not Jane. People sharing her IP (same office, same CGNAT) can still block her there, until the block expires.
 
@@ -116,7 +116,7 @@ export default defineConfig({
     maxAttemptsPerAccount: false, // off: it would let a third party lock the owner out
     maxAttemptsPerDevice: false, // e.g. 10, with the browser client
     windowDuration: '15 mins',
-    blockDuration: '30 mins',
+    blockDuration: '15 mins',
   },
   signup: {
     emailField: 'email',
@@ -289,7 +289,7 @@ The client only gets a generic message. Which counter was reached (IP, account, 
     {
       "code": "E_TOO_MANY_ATTEMPTS",
       "message": "Too many attempts. Please try again later",
-      "retryAfter": 1800
+      "retryAfter": 900
     }
   ]
 }
@@ -319,7 +319,7 @@ Every decision is logged with the pino logger of AdonisJS (`ctx.logger`, so with
     "action": "blocked",
     "description": "Too many login attempts for this account",
     "limit": "accountAndIp",
-    "retryAfter": 1800,
+    "retryAfter": 900,
     "account": "d648b243a3e817eaa3309e00e183483f",
     "method": "POST",
     "path": "/login",

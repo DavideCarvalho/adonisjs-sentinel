@@ -36,7 +36,7 @@ const sentinelConfig = defineConfig({
     // default: reaching it also locks the owner out (a third party could do it)
     maxAttemptsPerAccount: false,
     windowDuration: '15 mins',
-    blockDuration: '30 mins',
+    blockDuration: '15 mins',
   },
 
   /**

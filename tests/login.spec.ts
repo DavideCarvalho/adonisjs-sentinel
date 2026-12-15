@@ -73,6 +73,24 @@ test.group('Login', () => {
     assert.deepInclude(ctx.sentinel!.matches[0].details!, { limit: 'accountAndIp' })
   })
 
+  test('attempts refused on an account do not use up the budget of the IP', async ({ assert }) => {
+    const sentinel = setup()
+    // A phone retrying an old password: 5 real failures, then refused
+    await fail(sentinel, 30)
+
+    const { ctx, run: refused } = login(sentinel, { status: 200 })
+    assert.instanceOf(await refused().catch((e) => e), E_TOO_MANY_ATTEMPTS)
+    assert.deepInclude(ctx.sentinel!.matches[0].details!, { limit: 'accountAndIp' })
+
+    // A colleague behind the same IP. The 5 real failures still count
+    for (let i = 0; i < 5; i++) {
+      assert.isTrue(await login(sentinel, { email: `user${i}@example.com` }).run())
+    }
+    const { ctx: last, run: next } = login(sentinel, { email: 'bob@example.com' })
+    assert.instanceOf(await next().catch((e) => e), E_TOO_MANY_ATTEMPTS)
+    assert.deepInclude(last.sentinel!.matches[0].details!, { limit: 'ip' })
+  })
+
   test('a third party cannot lock the owner out from another IP', async ({ assert }) => {
     const sentinel = setup()
     await fail(sentinel, 8, { ip: '198.51.100.66' })

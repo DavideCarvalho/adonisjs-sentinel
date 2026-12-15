@@ -21,7 +21,7 @@ const DEFAULTS: SentinelConfig = {
     maxAttemptsPerAccount: false,
     maxAttemptsPerDevice: false,
     windowDuration: '15 mins',
-    blockDuration: '30 mins',
+    blockDuration: '15 mins',
   },
   signup: {
     emailField: 'email',

@@ -527,9 +527,9 @@ export class Sentinel {
   }
 
   /**
-   * Runs a counter update made after the controller (points given back).
-   * The response is already decided: a failure of the store is logged,
-   * never turned into a 500 for a user who just logged in.
+   * Runs a counter update made once the response is decided (points given
+   * back after the controller, or after a refusal): a failure of the store
+   * is logged, never turned into a 500 for a user who just logged in.
    */
   async afterResponse(operation: () => Promise<unknown>) {
     try {
