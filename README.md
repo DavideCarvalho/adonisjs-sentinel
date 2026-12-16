@@ -536,7 +536,7 @@ Ideas for the next versions, in no fixed order and without dates. Tell us [what 
 
 ## Security
 
-To report a vulnerability, see [SECURITY.md](SECURITY.md).
+To report a vulnerability, see [SECURITY.md](https://github.com/MaximeMRF/adonisjs-sentinel/blob/main/SECURITY.md).
 
 ## Credits
 
