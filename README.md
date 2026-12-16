@@ -9,13 +9,15 @@ router.post('/signup', [NewAccountController, 'store']).use(middleware.sentinel(
 
 Your controllers do not change, and there is no API key, no captcha and no data sent to a third party.
 
-| What hits your app                   | What Sentinel does                                                                          |
-| ------------------------------------ | ------------------------------------------------------------------------------------------- |
-| A script tries passwords on a login  | Refused after 5 failures, before the password is hashed: your CPU stays free for your users |
-| Signups with throwaway emails        | Rejected, thanks to a bundled list of ~10,000 domains                                       |
-| One machine creates accounts in bulk | Signups limited per IP                                                                      |
-| A bot looks for registered emails    | Failed signups limited per IP                                                               |
-| Puppeteer, Playwright or Selenium    | Detected by an optional [browser check](#browser-client-opt-in)                             |
+| What hits your app                                       | What Sentinel does                                                                          |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| A script tries passwords on a login                      | Refused after 5 failures, before the password is hashed: your CPU stays free for your users |
+| A bot drives a browser (Puppeteer, Playwright, Selenium) | Detected on the server by the [browser check](#browser-client-opt-in) (opt-in)              |
+| Signups with throwaway emails                            | Rejected, thanks to a bundled list of ~10,000 domains                                       |
+| One machine creates accounts in bulk                     | Signups limited per IP                                                                      |
+| A bot looks for registered emails                        | Failed signups limited per IP                                                               |
+
+**Bots run out of attempts first.** A rate limiter counts requests, it does not know who sends them. With the browser check on, Sentinel does: once login is in `block`, a human gets 5 tries, a detected bot gets one. See [weights](#weights).
 
 **Safe to try in production.** Sentinel starts in `count` mode: it blocks nobody and logs what it would have blocked. Look at your real traffic, then [switch to `block`](#going-from-count-to-block) when you are ready.
 
@@ -523,6 +525,14 @@ On the server, the `reason` of the error and of the match tells what failed: `E_
 - **AI agents in a real browser.** The ones built on Playwright or Puppeteer are caught like any automated browser. An agent that drives a real browser through an extension looks like a human: it is not detected yet.
 
 Without the browser client, Sentinel is rate limiting you could build yourself with [`@adonisjs/limiter`](https://docs.adonisjs.com/guides/security/rate-limiting). It saves you the details: parallel bursts cannot slip through, IPv6 is counted per `/64`, and an account is not locked from another IP (with the default counters).
+
+## Roadmap
+
+Ideas for the next versions, in no fixed order and without dates. Tell us [what you need](https://github.com/MaximeMRF/adonisjs-sentinel/issues):
+
+- **Leaked passwords (opt-in):** spot the logins and signups that use a password known from a data breach.
+- **AI agents in a real browser:** recognize them by the way they click and type.
+- **Trusted devices:** let the owner of an account log in from a known browser while the account is under attack.
 
 ## Security
 
