@@ -3,7 +3,7 @@
 The versions follow [Semantic Versioning](https://semver.org). During `0.x`, a
 minor version may contain breaking changes.
 
-## Unreleased: 0.1.0-beta.1
+## 0.1.0-beta.1 (2026-12-16)
 
 First public version.
 
