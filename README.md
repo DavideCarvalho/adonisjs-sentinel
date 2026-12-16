@@ -1,14 +1,31 @@
 # @maximemrf/adonisjs-sentinel
 
-Anti-abuse middleware for AdonisJS 7, with no configuration once your limiter store is ready. Protects the two most attacked routes of any app, login and signup, before your controller runs. No API key, no external service, no network call:
+**Stop password guessing, fake accounts and bots on your AdonisJS app. One middleware per route, no external service.**
 
-- **Brute force:** failed logins limited per IP, per account and IP, and optionally per account overall. Attackers get a `429` before any password hashing, so a wave of 10,000 attempts does not burn your CPU on bcrypt/argon2.
-- **Fake accounts:** disposable email domains rejected (~10,000 domains, bundled, no API call), successful signups limited per IP.
-- **Headless browsers (opt-in):** a browser client, built on [FPScanner](https://github.com/antoinevastel/fpscanner), sends the signals of the browser; the server runs the detection rules (Puppeteer, Playwright, Selenium, CDP, inconsistent fingerprints). AI agents built on these tools are caught like any automated browser, but an agent that drives a real browser through an extension looks like a human to these rules: it is not detected yet. It can add a counter per device (off by default), which follows a naive bot across IPs and accounts: one that changes its fingerprint escapes it.
+```ts
+router.post('/login', [SessionController, 'store']).use(middleware.sentinel('login'))
+router.post('/signup', [NewAccountController, 'store']).use(middleware.sentinel('signup'))
+```
 
-**What to expect.** Without the browser client, Sentinel is rate limiting done right: atomic (parallel bursts cannot slip through), IPv6 counted per `/64`, no lockout of an account from another IP (with the default counters), nothing to write in your controllers. You could build it with [`@adonisjs/limiter`](https://docs.adonisjs.com/guides/security/rate-limiting) yourself. Credential stuffing over residential proxies (one attempt per account, one IP per attempt) gets through any per-IP or per-account limit: telling bots apart takes the browser client. Its signals also weigh on the counters ([weighted rate limiting](#weights)): a suspicious client runs out of attempts sooner than a human.
+Your controllers do not change, and there is no API key, no captcha and no data sent to a third party.
 
-Sentinel starts in `count` mode: it logs what it would have blocked, so you measure false positives on real traffic before enforcing with `block`.
+| What hits your app                   | What Sentinel does                                                                          |
+| ------------------------------------ | ------------------------------------------------------------------------------------------- |
+| A script tries passwords on a login  | Refused after 5 failures, before the password is hashed: your CPU stays free for your users |
+| Signups with throwaway emails        | Rejected, thanks to a bundled list of ~10,000 domains                                       |
+| One machine creates accounts in bulk | Signups limited per IP                                                                      |
+| A bot looks for registered emails    | Failed signups limited per IP                                                               |
+| Puppeteer, Playwright or Selenium    | Detected by an optional [browser check](#browser-client-opt-in)                             |
+
+**Safe to try in production.** Sentinel starts in `count` mode: it blocks nobody and logs what it would have blocked. Look at your real traffic, then [switch to `block`](#going-from-count-to-block) when you are ready.
+
+```
+[Sentinel] COUNT login E_TOO_MANY_ATTEMPTS (would have blocked)
+```
+
+**Made for real users too.** A successful login costs nothing, an attacker on another IP cannot lock someone out of their account, and if Redis goes down, Sentinel [counts in memory](#failure-modes) instead of answering a `500`.
+
+Sentinel raises the cost of an attack, it does not make one impossible: see [what it does not stop](#what-sentinel-does-not-stop).
 
 ## Installation
 
@@ -498,6 +515,14 @@ A rule that blocks real users of your app can be ignored with `fingerprint.ignor
 On the server, the `reason` of the error and of the match tells what failed: `E_FP_TOKEN_MISSING`, `E_FP_TOKEN_INVALID`, `E_FP_TOKEN_EXPIRED`, `E_FP_TOKEN_REPLAYED` or `E_BOT_DETECTED` (the rules that matched are in `ctx.sentinel.matches[].details.detections`). The client only gets `E_REQUEST_BLOCKED`. The token is compressed (~2.5 KB) to fit in a header behind nginx.
 
 > The key ships to the browser: it is obfuscation, not a secret. It stops scripts that replay raw requests or tokens and naive headless browsers. Someone reading your bundle can still build tokens with clean signals, one per request: the browser check raises the cost of an attack, it does not prove a human. Keep the server side limits on.
+
+## What Sentinel does not stop
+
+- **Attacks spread over many IPs.** Credential stuffing over residential proxies (one attempt per account, one IP per attempt) gets through any limit per IP or per account. Telling bots apart takes the [browser client](#browser-client-opt-in).
+- **A bot built against Sentinel.** The browser check runs on signals sent by the browser: someone who reads your bundle can forge clean ones. The counter per device (off by default) follows a naive bot across IPs and accounts, not one that changes its fingerprint.
+- **AI agents in a real browser.** The ones built on Playwright or Puppeteer are caught like any automated browser. An agent that drives a real browser through an extension looks like a human: it is not detected yet.
+
+Without the browser client, Sentinel is rate limiting you could build yourself with [`@adonisjs/limiter`](https://docs.adonisjs.com/guides/security/rate-limiting). It saves you the details: parallel bursts cannot slip through, IPv6 is counted per `/64`, and an account is not locked from another IP (with the default counters).
 
 ## Security
 
