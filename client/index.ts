@@ -12,13 +12,10 @@
  * // Option A: drop-in fetch
  * await sentinel.fetch('/api/v1/auth/login', { method: 'POST', body })
  *
- * // Option B: manual header
+ * // Option B: any other HTTP client, one call per request
  * const headers = await sentinel.headers()
  *
- * // Option C: axios
- * sentinel.installAxios(axios)
- *
- * // Option D: Inertia v3 (no axios)
+ * // Option C: Inertia v3
  * import { http } from '@inertiajs/react'
  * sentinel.installInertia(http)
  *
@@ -50,16 +47,6 @@ export interface SentinelClientOptions {
   headerName?: string
 }
 
-/** Minimal structural type so we do not depend on axios. */
-interface AxiosLike {
-  interceptors: {
-    request: {
-      use(onFulfilled: (config: any) => any | Promise<any>): number
-      eject(id: number): void
-    }
-  }
-}
-
 export interface SentinelClient {
   /** Builds the raw payload (useful for debugging). */
   payload(): Promise<SentinelPayload>
@@ -69,8 +56,6 @@ export interface SentinelClient {
   headers(): Promise<Record<string, string>>
   /** `fetch` with the token header injected. */
   fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response>
-  /** Registers an axios request interceptor. Returns a function that removes it. */
-  installAxios(instance: AxiosLike): () => void
   /**
    * Registers a request handler on the `http` client of Inertia v3. By
    * default, every request but GET and HEAD gets a token. Returns a
@@ -158,19 +143,6 @@ export function createSentinel(options: SentinelClientOptions): SentinelClient {
     return fetch(input, { ...init, headers: merged })
   }
 
-  function installAxios(instance: AxiosLike): () => void {
-    const id = instance.interceptors.request.use(async (config) => {
-      const value = await token()
-      if (config.headers && typeof config.headers.set === 'function') {
-        config.headers.set(headerName, value) // axios >= 1.x AxiosHeaders
-      } else {
-        config.headers = { ...config.headers, [headerName]: value }
-      }
-      return config
-    })
-    return () => instance.interceptors.request.eject(id)
-  }
-
   function installInertia(http: InertiaHttpLike, installOptions: InstallInertiaOptions = {}) {
     return http.onRequest(inertiaRequestHandler(token, headerName, installOptions.only))
   }
@@ -208,7 +180,6 @@ export function createSentinel(options: SentinelClientOptions): SentinelClient {
     token,
     headers,
     fetch: sentinelFetch,
-    installAxios,
     installInertia,
     beacon,
   }

@@ -409,9 +409,12 @@ import { createSentinel } from '@maximemrf/adonisjs-sentinel/client'
 const sentinel = createSentinel({ key: import.meta.env.VITE_SENTINEL_FINGERPRINT_KEY })
 
 await sentinel.fetch('/login', { method: 'POST', body }) // drop-in fetch
-sentinel.installAxios(axios) // or axios
-const headers = await sentinel.headers() // or by hand
+
+// or any other HTTP client (axios, ky, Tuyau...)
+await axios.post('/login', data, { headers: await sentinel.headers() })
 ```
+
+Call `headers()` for every request: each token is accepted once. Only send it to your own app, not to a third-party API.
 
 #### Beacon: a verdict for every visitor (experimental)
 
@@ -448,7 +451,7 @@ Use the beacon for observation only, like count mode: its verdicts are indicativ
 
 #### Inertia
 
-Inertia v3 sends its requests with its own client (axios is optional), so `installAxios` does not apply. Register Sentinel on its `http` client instead, in the browser entrypoint only (`app.tsx`, not `ssr.tsx`):
+Inertia v3 sends its requests with its own client. Register Sentinel on its `http` client, in the browser entrypoint only (`app.tsx`, not `ssr.tsx`):
 
 ```tsx
 // inertia/app.tsx

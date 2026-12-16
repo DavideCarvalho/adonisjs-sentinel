@@ -1,7 +1,6 @@
 /**
  * Minimal structural type of the `http` client of Inertia v3
  * (`import { http } from '@inertiajs/react'`), so we do not depend on it.
- * Inertia v3 sends its requests with its own client: axios is optional.
  */
 export interface InertiaHttpLike {
   onRequest(handler: (config: any) => any | Promise<any>): () => void
