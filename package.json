@@ -1,6 +1,6 @@
 {
   "name": "@maximemrf/adonisjs-sentinel",
-  "description": "Anti-abuse middleware for AdonisJS: login and signup rate limiting, disposable emails and bot detection",
+  "description": "Bot detection and abuse protection for AdonisJS: stops brute force, fake signups and automated browsers (Puppeteer, Playwright, Selenium). No external service.",
   "version": "0.0.0",
   "engines": {
     "node": ">=24.0.0"
