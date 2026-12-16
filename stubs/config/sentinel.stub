@@ -58,8 +58,8 @@ const sentinelConfig = defineConfig({
    */
   fingerprint: {
     enabled: false,
-    // Only logs, even when the global mode is 'block': classic HTML forms cannot
-    // send the token. Remove this line once your logs show that your users send it
+    // Only logs, even when the global mode is 'block'. Remove this line once your
+    // logs show that your users send the token (HTML forms: sentinel.installForms)
     mode: 'count',
     // Generate one with: openssl rand -hex 32
     // The browser client needs the same value (VITE_SENTINEL_FINGERPRINT_KEY)

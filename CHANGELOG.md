@@ -15,7 +15,7 @@ First public version.
   The list is bundled: no network call.
 - Browser check (opt-in), built on FPScanner 1.0.8: rules run on the server,
   single use tokens, limited per IP before they are read,
-  `ignoreRules` for the rules that must not block. Client for fetch, Inertia 3 and, with `headers()`, any HTTP client.
+  `ignoreRules` for the rules that must not block. Client for fetch, Inertia 3, classic HTML forms (`installForms`) and, with `headers()`, any HTTP client.
 - Beacon route (experimental): one verdict per page load, rate limited per IP.
 - `count` mode by default, `block` globally or per rule, `skip` hook. The
   generated config keeps the browser check in `count` until you remove the line.

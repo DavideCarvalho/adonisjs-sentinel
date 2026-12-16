@@ -399,7 +399,7 @@ The generated `config/sentinel.ts` keeps the browser check in `count`: **it bloc
 
 The client needs the same value: expose it to the frontend build, with Vite as `VITE_SENTINEL_FINGERPRINT_KEY`.
 
-> **Classic HTML forms get a `403`.** The token is a request header, which a plain `<form method="POST">` cannot send. With the check in `block`, every form of the hypermedia starter kit on a protected route is rejected. Submit those forms with `sentinel.fetch`, or keep `mode: 'count'`. The same goes for clients that are not browsers (mobile apps, API consumers).
+> **No token, no access.** With the check in `block`, a request to a protected route without a token gets a `403`. Classic HTML forms (hypermedia starter kit) need [`installForms`](#html-forms). Clients that are not browsers (mobile apps, API consumers) cannot send one: keep `mode: 'count'` for them.
 
 Then send the token from your frontend:
 
@@ -415,6 +415,24 @@ await axios.post('/login', data, { headers: await sentinel.headers() })
 ```
 
 Call `headers()` for every request: each token is accepted once. Only send it to your own app, not to a third-party API.
+
+When the token cannot be built within 3 seconds (`timeoutMs` option of `createSentinel`), `headers()` returns `{}` and the request is sent without it: the form never hangs, and the server answers as for any missing token.
+
+#### HTML forms
+
+A plain `<form method="POST">` cannot send a header. `installForms` adds the token in a hidden field when the form is submitted, then lets it go as usual:
+
+```ts
+sentinel.installForms('form[data-sentinel]')
+```
+
+```edge
+@form({ route: 'session.store', method: 'POST', 'data-sentinel': 'true' })
+```
+
+The argument is any CSS selector (`'form[action="/login"]'` works too). Only `POST` forms to your own origin get a token, and forms your app already submits itself (`preventDefault()`) are left alone.
+
+Select only the forms of routes protected by `middleware.sentinel()`. The middleware removes the field before your controller and validators run, and from the input flashed to the session. On another route, a validation error would flash the token (~2.5 KB), which can overflow a session kept in a cookie (4 KB). Without JavaScript, the form is sent without a token. Do not protect the pages themselves: a `GET` navigation cannot carry a token.
 
 #### Beacon: a verdict for every visitor (experimental)
 

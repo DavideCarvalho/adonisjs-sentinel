@@ -106,10 +106,10 @@ test.group('Browser client | Summarizer', (group) => {
 })
 
 test.group('Browser client | Inertia', () => {
-  const token = async () => 'fresh-token'
+  const headers = async () => ({ 'x-fp-token': 'fresh-token' })
 
   test('adds the token to the requests that change something', async ({ assert }) => {
-    const handler = inertiaRequestHandler(token, 'x-fp-token')
+    const handler = inertiaRequestHandler(headers)
     const config = await handler({
       method: 'post',
       url: '/login',
@@ -123,8 +123,8 @@ test.group('Browser client | Inertia', () => {
     let built = 0
     const handler = inertiaRequestHandler(async () => {
       built++
-      return 'unused'
-    }, 'x-fp-token')
+      return {}
+    })
 
     const get = { method: 'get', url: '/dashboard', headers: { 'X-Inertia': true } }
     assert.strictEqual(await handler(get), get)
@@ -133,7 +133,7 @@ test.group('Browser client | Inertia', () => {
   })
 
   test('only picks the requests that get a token', async ({ assert }) => {
-    const handler = inertiaRequestHandler(token, 'x-fp-token', ({ url }) => url === '/login')
+    const handler = inertiaRequestHandler(headers, ({ url }) => url === '/login')
     const request = (
       url: string
     ): { method: string; url: string; headers?: Record<string, unknown> } => ({

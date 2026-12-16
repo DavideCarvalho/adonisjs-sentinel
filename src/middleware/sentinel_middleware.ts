@@ -31,6 +31,9 @@ export default class SentinelMiddleware {
       )
     }
 
+    // First: the field must not reach the controller, even when skipped
+    this.sentinel.takeFormToken(ctx)
+
     if (await this.sentinel.isSkipped(ctx)) {
       // The beacon answers nothing else, so a skipped one only gets its 204
       return route === 'beacon' ? ctx.response.noContent() : next()

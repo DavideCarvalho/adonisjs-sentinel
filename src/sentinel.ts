@@ -97,6 +97,8 @@ export class Sentinel {
   /** Memory store used while the configured one fails, created on first need. */
   #fallbackManager?: LimiterManager<any>
   #lastStoreWarning = 0
+  /** Tokens sent in a form field, see `takeFormToken`. */
+  #formTokens = new WeakMap<HttpContext, string>()
 
   constructor(
     readonly config: SentinelConfig,
@@ -608,13 +610,40 @@ export class Sentinel {
     return response.consumed <= 1
   }
 
+  /**
+   * Takes the token of a classic HTML form (`installForms`) out of the
+   * request: a form cannot send a header, the token is in a field named after
+   * it. The controller and the validators never see the field.
+   *
+   * It is removed from `request.original()` too, which the session flashes
+   * when a form fails: ~2.5 KB more can overflow a session cookie (4 KB).
+   */
+  takeFormToken(ctx: HttpContext) {
+    const field = this.config.fingerprint.headerName.toLowerCase()
+    const body = ctx.request.body()
+    if (!body || typeof body !== 'object' || !Object.hasOwn(body, field)) {
+      return
+    }
+
+    const { [field]: token, ...rest } = body
+    const original = { ...ctx.request.original() }
+    delete original[field]
+    ctx.request.updateBody(rest)
+    // Frozen by the bodyparser, there is no setter
+    ctx.request.original = () => original
+
+    if (typeof token === 'string') {
+      this.#formTokens.set(ctx, token)
+    }
+  }
+
   protected async checkFingerprint(ctx: HttpContext) {
     const config = this.config.fingerprint
     if (!config.enabled) {
       return
     }
 
-    const token = ctx.request.header(config.headerName)
+    const token = ctx.request.header(config.headerName) ?? this.#formTokens.get(ctx)
     if (!token) {
       return this.enforce(
         ctx,

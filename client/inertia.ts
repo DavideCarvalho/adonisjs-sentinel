@@ -33,8 +33,7 @@ export function isMutation(request: InertiaRequest): boolean {
  * requests kept by `only`, leaves the others untouched.
  */
 export function inertiaRequestHandler(
-  token: () => Promise<string>,
-  headerName: string,
+  tokenHeaders: () => Promise<Record<string, string>>,
   only: (request: InertiaRequest) => boolean = isMutation
 ) {
   return async <Config extends InertiaRequest & { headers?: Record<string, unknown> }>(
@@ -43,6 +42,6 @@ export function inertiaRequestHandler(
     if (!only(config)) {
       return config
     }
-    return { ...config, headers: { ...config.headers, [headerName]: await token() } }
+    return { ...config, headers: { ...config.headers, ...(await tokenHeaders()) } }
   }
 }

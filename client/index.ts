@@ -19,6 +19,9 @@
  * import { http } from '@inertiajs/react'
  * sentinel.installInertia(http)
  *
+ * // Option D: classic HTML forms
+ * sentinel.installForms('form[data-sentinel]')
+ *
  * // A verdict for every visitor, once per page load
  * sentinel.beacon('/_sentinel')
  */
@@ -26,6 +29,7 @@
 import type { FingerprintSignals } from '../src/fpscanner/types.js'
 import { collectLiveSignals, collectSignals } from './fpscanner/collect.js'
 import { HEADER_NAME, encryptPayload, type SentinelPayload } from './token.js'
+import { formSubmitHandler } from './forms.js'
 import {
   inertiaRequestHandler,
   type InertiaHttpLike,
@@ -45,14 +49,25 @@ export interface SentinelClientOptions {
   key: string
   /** @default 'x-fp-token' */
   headerName?: string
+  /**
+   * Longest wait for a token, in milliseconds. Above it, the request is sent
+   * without one rather than never: the server decides. @default 3000
+   */
+  timeoutMs?: number
 }
 
 export interface SentinelClient {
   /** Builds the raw payload (useful for debugging). */
   payload(): Promise<SentinelPayload>
-  /** Returns a fresh encrypted token. Call it per request: each token is accepted once. */
+  /**
+   * Returns a fresh encrypted token. Call it per request: each token is
+   * accepted once. Rejects when it cannot be built within `timeoutMs`.
+   */
   token(): Promise<string>
-  /** Returns `{ [headerName]: token }`, ready to spread into any headers object. */
+  /**
+   * Returns `{ [headerName]: token }`, ready to spread into any headers
+   * object. Never rejects: `{}` when the token cannot be built in time.
+   */
   headers(): Promise<Record<string, string>>
   /** `fetch` with the token header injected. */
   fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response>
@@ -62,6 +77,14 @@ export interface SentinelClient {
    * function that removes it.
    */
   installInertia(http: InertiaHttpLike, options?: InstallInertiaOptions): () => void
+  /**
+   * Adds a token to the classic HTML forms that match a CSS selector, in a
+   * hidden field, when they are submitted. Only POST forms to the same
+   * origin. Select the forms of routes protected by Sentinel only: it removes
+   * the field from the request, another route would keep it in its input.
+   * Returns a function that stops it.
+   */
+  installForms(selector: string): () => void
   /**
    * Posts one token to the beacon route (`middleware.sentinel('beacon')`),
    * with the current path, so the server logs a verdict for the visitor.
@@ -89,6 +112,15 @@ export function readCookie(cookies: string, name: string): string | undefined {
   return undefined
 }
 
+/** Rejects when `promise` takes longer than `ms`. */
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout>
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`no token after ${ms} ms`)), ms)
+  })
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer))
+}
+
 /** The iframe signal needs `document.body`. */
 function domReady(): Promise<void> {
   if (document.readyState !== 'loading') return Promise.resolve()
@@ -100,6 +132,7 @@ function domReady(): Promise<void> {
 export function createSentinel(options: SentinelClientOptions): SentinelClient {
   const key = options.key
   const headerName = options.headerName ?? HEADER_NAME
+  const timeoutMs = options.timeoutMs ?? 3000
 
   let signalsPromise: Promise<FingerprintSignals> | null = null
 
@@ -129,22 +162,40 @@ export function createSentinel(options: SentinelClientOptions): SentinelClient {
     }
   }
 
-  async function token(): Promise<string> {
+  async function buildToken(): Promise<string> {
     return encryptPayload(await payload(), key)
   }
 
+  function token(): Promise<string> {
+    return withTimeout(buildToken(), timeoutMs)
+  }
+
   async function headers(): Promise<Record<string, string>> {
-    return { [headerName]: await token() }
+    try {
+      return { [headerName]: await token() }
+    } catch (error) {
+      // A login must not depend on the browser check being able to run
+      console.warn('[sentinel] request sent without a browser token:', error)
+      return {}
+    }
   }
 
   async function sentinelFetch(input: RequestInfo | URL, init: RequestInit = {}) {
     const merged = new Headers(init.headers)
-    merged.set(headerName, await token())
+    for (const [name, value] of Object.entries(await headers())) merged.set(name, value)
     return fetch(input, { ...init, headers: merged })
   }
 
   function installInertia(http: InertiaHttpLike, installOptions: InstallInertiaOptions = {}) {
-    return http.onRequest(inertiaRequestHandler(token, headerName, installOptions.only))
+    return http.onRequest(inertiaRequestHandler(headers, installOptions.only))
+  }
+
+  function installForms(selector: string): () => void {
+    const handler = formSubmitHandler(headers, selector)
+    // On the document: runs after the listeners of the form, and covers the
+    // forms added to the page later
+    document.addEventListener('submit', handler)
+    return () => document.removeEventListener('submit', handler)
   }
 
   async function beacon(url = '/_sentinel'): Promise<void> {
@@ -152,7 +203,8 @@ export function createSentinel(options: SentinelClientOptions): SentinelClient {
       const beaconHeaders: Record<string, string> = {
         'content-type': 'application/json',
         'accept': 'application/json',
-        [headerName]: await token(),
+        // No timeout: nobody waits for a beacon
+        [headerName]: await buildToken(),
       }
       const xsrf = readCookie(document.cookie, 'XSRF-TOKEN')
       if (xsrf) {
@@ -181,6 +233,7 @@ export function createSentinel(options: SentinelClientOptions): SentinelClient {
     headers,
     fetch: sentinelFetch,
     installInertia,
+    installForms,
     beacon,
   }
 }
