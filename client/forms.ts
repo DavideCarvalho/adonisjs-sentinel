@@ -3,6 +3,8 @@
  * to them, so the token travels in a hidden field, added at submit time.
  */
 
+import { isSameOrigin } from './origin.js'
+
 /** Attributes of a submit button that override those of its form. */
 const OVERRIDES = ['action', 'method', 'enctype', 'target'] as const
 
@@ -20,12 +22,7 @@ function canCarryToken(form: HTMLFormElement, submitter: HTMLElement | null): bo
   if (attribute(form, submitter, 'method')?.toLowerCase() !== 'post') {
     return false
   }
-  const action = attribute(form, submitter, 'action') || location.href
-  try {
-    return new URL(action, document.baseURI).origin === location.origin
-  } catch {
-    return false
-  }
+  return isSameOrigin(attribute(form, submitter, 'action') || location.href)
 }
 
 function addHiddenField(form: HTMLFormElement, name: string, value: string) {

@@ -105,7 +105,23 @@ test.group('Browser client | Summarizer', (group) => {
   })
 })
 
-test.group('Browser client | Inertia', () => {
+test.group('Browser client | Inertia', (group) => {
+  group.each.setup(() => {
+    const names = ['document', 'location'] as const
+    const original = names.map((name) => Object.getOwnPropertyDescriptor(globalThis, name))
+    const define = (name: string, value: unknown) =>
+      Object.defineProperty(globalThis, name, { value, configurable: true, writable: true })
+
+    define('document', { baseURI: 'https://app.test/login' })
+    define('location', { origin: 'https://app.test' })
+    return () => {
+      for (const [i, name] of names.entries()) {
+        if (original[i]) Object.defineProperty(globalThis, name, original[i])
+        else delete (globalThis as any)[name]
+      }
+    }
+  })
+
   const headers = async () => ({ 'x-fp-token': 'fresh-token' })
 
   test('adds the token to the requests that change something', async ({ assert }) => {
@@ -130,6 +146,29 @@ test.group('Browser client | Inertia', () => {
     assert.strictEqual(await handler(get), get)
     await handler({ method: 'HEAD', url: '/' })
     assert.equal(built, 0)
+  })
+
+  test('sends no token to another origin by default', async ({ assert }) => {
+    const handler = inertiaRequestHandler(headers)
+    const tokenFor = async (url: string) => {
+      const request: { method: string; url: string; headers?: Record<string, unknown> } = {
+        method: 'post',
+        url,
+      }
+      const config = await handler(request)
+      return config.headers?.['x-fp-token']
+    }
+
+    assert.equal(await tokenFor('https://app.test/login'), 'fresh-token')
+    assert.isUndefined(await tokenFor('https://other.test/contact'))
+    assert.isUndefined(await tokenFor('//other.test/contact'))
+    assert.isUndefined(await tokenFor('http://app.test/login'))
+    assert.isUndefined(await tokenFor('https://api.app.test/login'))
+
+    // An API of the app on another origin: `only` replaces the default filter
+    const api = inertiaRequestHandler(headers, ({ url }) => url.startsWith('https://api.app.test/'))
+    const login = await api({ method: 'post', url: 'https://api.app.test/login', headers: {} })
+    assert.deepEqual(login.headers, { 'x-fp-token': 'fresh-token' })
   })
 
   test('only picks the requests that get a token', async ({ assert }) => {

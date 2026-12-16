@@ -479,7 +479,7 @@ import { createSentinel } from '@maximemrf/adonisjs-sentinel/client'
 createSentinel({ key: import.meta.env.VITE_SENTINEL_FINGERPRINT_KEY }).installInertia(http)
 ```
 
-Every Inertia request but `GET` and `HEAD` then carries a fresh token: `useForm().post()`, `<Form>`, `router.post()`... Your forms stay as they are. Building a token collects live signals, so pages and links do not get one. To pick the requests yourself:
+Every Inertia request to your own origin but `GET` and `HEAD` then carries a fresh token: `useForm().post()`, `<Form>`, `router.post()`... Your forms stay as they are. Building a token collects live signals, so pages and links do not get one. Neither do the calls of `useHttp` to another site. To pick the requests yourself, for instance when your API is on another subdomain (`only` replaces the default filter):
 
 ```ts
 sentinel.installInertia(http, {

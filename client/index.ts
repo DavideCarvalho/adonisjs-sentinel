@@ -73,8 +73,8 @@ export interface SentinelClient {
   fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response>
   /**
    * Registers a request handler on the `http` client of Inertia v3. By
-   * default, every request but GET and HEAD gets a token. Returns a
-   * function that removes it.
+   * default, every request but GET and HEAD to the origin of the page gets
+   * a token. Returns a function that removes it.
    */
   installInertia(http: InertiaHttpLike, options?: InstallInertiaOptions): () => void
   /**
