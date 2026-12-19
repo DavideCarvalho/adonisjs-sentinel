@@ -197,16 +197,11 @@ export default configProvider.create(async () => {
 Then call `sentinel.reload()` when your source changes (a control plane, a signal...):
 
 ```ts
-// once at boot, for example in a provider after @adonisjs/limiter
-import { Sentinel } from '@maximemrf/adonisjs-sentinel'
+import sentinel from '@maximemrf/adonisjs-sentinel/services/main'
 
-const sentinel = await app.container.make(Sentinel)
-
-config.onChange(async (change) => {
-  if (change.reloadable.some((key) => key === 'sentinel' || key.startsWith('sentinel.'))) {
-    await sentinel.reload()
-  }
-})
+// For example, with a config server's change event:
+// config.onChange('sentinel.*', () => sentinel.reload())
+await sentinel.reload()
 ```
 
 `reload()` re-resolves the `configProvider`, validates it with `defineConfig`, runs the production check and swaps `config` atomically: the same `Sentinel`, limiter manager and logger keep serving, and the previous config stays if the new one is invalid. The log hash key is recomputed too. `reload(nextConfig)` also accepts a config directly; without a `configProvider`, `reload()` throws.
